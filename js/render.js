@@ -259,12 +259,16 @@ const Rnd = (() => {
     if (o.cursorSnap && !ex) { const p = o.cursorSnap; ctx.beginPath(); ctx.arc(p.x, p.y, lw(6), 0, Math.PI * 2); ctx.strokeStyle = '#C792EA'; ctx.lineWidth = lw(2); ctx.stroke(); }
     /* handles */
     if (o.handles && !ex) for (const h of o.handles) {
-      const s = lw(h.kind === 'bank' ? 4 : h.kind === 'add' ? 3 : 4.5); const hot = o.hotHandle && o.hotHandle.key === h.key;
-      ctx.fillStyle = hot ? (h.kind === 'bank' ? P.gold : P.cy) : P.bg; ctx.strokeStyle = h.kind === 'bank' ? P.gold : h.kind === 'add' ? 'rgba(94,230,240,0.6)' : P.cy; ctx.lineWidth = lw(1.6);
+      const s = lw(h.kind === 'bank' ? 4 : h.kind === 'add' ? 3 : 4.5); const hot = o.hotHandle && o.hotHandle.key === h.key; const del = o.ptMode === 'delete';
+      ctx.fillStyle = hot ? (del ? '#FF6B5B' : h.kind === 'bank' ? P.gold : P.cy) : P.bg; ctx.strokeStyle = del ? '#FF8A7A' : h.kind === 'bank' ? P.gold : h.kind === 'add' ? 'rgba(94,230,240,0.6)' : P.cy; ctx.lineWidth = lw(1.6);
       if (h.kind === 'node') { ctx.beginPath(); ctx.arc(h.x, h.y, s, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
       else { if (h.from) { ctx.beginPath(); ctx.moveTo(h.from.x, h.from.y); ctx.lineTo(h.x, h.y); ctx.save(); ctx.globalAlpha = 0.35; ctx.stroke(); ctx.restore(); } ctx.fillRect(h.x - s, h.y - s, s * 2, s * 2); ctx.strokeRect(h.x - s, h.y - s, s * 2, s * 2); }
     }
 
+    if (o.ghost && !ex) {
+      const g = o.ghost; ctx.beginPath(); ctx.arc(g.x, g.y, lw(6), 0, Math.PI * 2); ctx.fillStyle = 'rgba(94,230,240,0.25)'; ctx.fill(); ctx.strokeStyle = P.cy; ctx.lineWidth = lw(1.6); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(g.x - lw(3.5), g.y); ctx.lineTo(g.x + lw(3.5), g.y); ctx.moveTo(g.x, g.y - lw(3.5)); ctx.lineTo(g.x, g.y + lw(3.5)); ctx.stroke();
+    }
     /* ---- screen-space layer: landmark icons ---- */
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     iconHits = [];

@@ -71,6 +71,7 @@ const UI = (() => {
   /* ---------- inspector ---------- */
   function refresh() {
     binds = {}; acts = {};
+    if (V.ptMode !== 'move' && (!V.sel || !['biome', 'water', 'boundary', 'landmark'].includes(V.sel.type) || V.tool !== 'select')) { V.ptMode = 'move'; V.ghost = null; }
     const el = $('insp'); const parts = [];
     if (V.tool !== 'select') parts.push(toolBlock());
     const o = T.selObj();
@@ -120,12 +121,20 @@ const UI = (() => {
       return `<div style="flex-wrap:wrap">${sw}<div class="g"><input class="in" placeholder="${esc(z.ids.map(id => (S.biomes.find(b => b.id === id) || {}).name).join(' / '))}" value="${esc(S.zoneNames[z.key] || '')}" aria-label="Nickname" ${B('zn:' + z.key, v => { if (v.trim()) S.zoneNames[z.key] = v.trim(); else delete S.zoneNames[z.key]; })}></div><span class="mono" style="color:var(--mu)">${z.tiles.length} tiles</span></div>`;
     }).join('')}</div><div class="help">Type a nickname for any zone. Up to 3 biomes can overlap.</div>`;
   }
-  const vertexHelp = '<div class="help">Drag a corner point to move it. Drag a small square on an edge to add a point. <kbd>Alt</kbd>-click a point to remove it.</div>';
+  /* point editing: move / add / delete, for outlines and river center lines */
+  function ptEdit(isRiver) {
+    const help = {
+      move: isRiver ? 'Drag cyan dots to move the center line and yellow squares to move one bank. Drag a small square between dots to add a point.' : 'Drag a corner point to move it. Drag a small square on an edge to add a point.',
+      add: 'Click anywhere on ' + (isRiver ? 'the river' : 'an edge') + ' to add a point there. It snaps like the drawing tools, and you can drag it straight away. Press <kbd>Esc</kbd> when done.',
+      delete: 'Click a point (shown in red) to delete it. ' + (isRiver ? 'A river keeps at least 2 points.' : 'A shape keeps at least 3 points.') + ' Press <kbd>Esc</kbd> when done.'
+    }[V.ptMode];
+    return `<div class="sec">Edit points</div>` + segm('pm', [['move', 'MOVE'], ['add', '+ ADD'], ['delete', '− DELETE']], V.ptMode, v => { V.ptMode = v; V.ghost = null; refresh(); requestDraw(); }) + `<div class="help">${help}</div>`;
+  }
   function selBlock(o) {
     const s = V.sel; D.ensure();
     if (s.type === 'boundary') {
       let n = 0; for (let i = 0; i < D.inB.length; i++) n += D.inB[i];
-      return `<div class="sec">Selected · Map boundary</div><div class="ttl">Map boundary</div>${kvs([['Points', S.boundary.length], ['Tiles inside', n.toLocaleString() + ' / ' + (S.cols * S.rows).toLocaleString()]])}${vertexHelp}<div class="btns"><button class="btn" ${A('redraw', () => T.setTool('boundary'))}>REDRAW</button><button class="btn dng" ${A('del', T.deleteSel)}>DELETE</button></div>`;
+      return `<div class="sec">Selected · Map boundary</div><div class="ttl">Map boundary</div>${kvs([['Points', S.boundary.length], ['Tiles inside', n.toLocaleString() + ' / ' + (S.cols * S.rows).toLocaleString()]])}${ptEdit(false)}<div class="btns"><button class="btn" ${A('redraw', () => T.setTool('boundary'))}>REDRAW</button><button class="btn dng" ${A('del', T.deleteSel)}>DELETE</button></div>`;
     }
     if (s.type === 'biome') {
       const zs = D.zones.filter(z => z.ids.includes(o.id));
@@ -133,7 +142,7 @@ const UI = (() => {
         <div class="row"><label class="fld">Name<input value="${esc(o.name)}" ${B('bn', v => { o.name = v.trim() || o.name; })}></label><label class="fld" style="flex:0 0 64px">Colour<input type="color" value="${esc(o.color)}" style="padding:2px;height:38px" ${B('bc', v => { o.color = v; })}></label></div>
         ${kvs([['ID', o.id], ['Tiles touched', ((D.bioTiles[o.id] || []).length).toLocaleString()], ['Points', o.pts.length], ['Zones', zs.length]])}
         <label class="fld">Notes<textarea ${B('bno', v => { o.notes = v; })}>${esc(o.notes || '')}</textarea></label>
-        ${zs.length ? '<div class="sec">Transition zones</div>' + zoneRows(zs) : ''}${vertexHelp}
+        ${ptEdit(false)}${zs.length ? '<div class="sec">Transition zones</div>' + zoneRows(zs) : ''}
         <div class="btns"><button class="btn dng" ${A('del', T.deleteSel)}>DELETE BIOME</button></div>`;
     }
     if (s.type === 'water') return waterBlock(o);
@@ -164,13 +173,13 @@ const UI = (() => {
       <label class="fld">Depth where no points are placed<select ${B('wds', v => { o.defStep = +v; })}>${S.depthSteps.map((st, i) => `<option value="${i + 1}"${o.defStep === i + 1 ? ' selected' : ''}>${i + 1} · ${esc(st.label)}</option>`).join('')}</select></label>`;
     if (o.cl) {
       const ws = o.lw.concat(o.rw);
-      h += `<div class="sec">Banks</div><div class="help">Drag yellow squares to move one bank. Drag cyan dots to move the center line. <kbd>Alt</kbd>-click a dot to remove it.</div>
+      h += ptEdit(true) + `<div class="sec">Banks</div>
         <label style="display:flex;gap:8px;font-size:13px;align-items:center"><input type="checkbox" ${V.bothBanks ? 'checked' : ''} id="both">Move both banks together</label>
         <div class="row"><label class="fld">Set every half-width<input type="number" min="1" step="0.5" placeholder="${Math.min(...ws)}–${Math.max(...ws)}" ${B('wall', v => { const n = Math.max(0.8, +v || 0); if (n) { o.lw = o.lw.map(() => n); o.rw = o.rw.map(() => n); } })}></label></div>
         <div class="sec">Flow</div><div class="help">Direction follows the center line from the first point (source) to the last (mouth).</div>
         <div class="lst">${(o.speeds || []).map((sp, k) => `<div><span class="mono" style="color:var(--gold)">◆</span><span class="g">${Math.round(sp.s * 100)}% along</span><span class="mono">${sp.v} m/s</span><button class="mini" ${A('sp' + k, () => T.select({ type: 'speed', id: o.id, k }))}>EDIT</button></div>`).join('') || '<div class="help">No speed points. Use the Flow tool.</div>'}</div>
         <div class="btns"><button class="btn" ${A('rev', () => H.commit(() => { o.cl.reverse(); const l = o.lw.slice().reverse(), r = o.rw.slice().reverse(); o.lw = r; o.rw = l; o.speeds = (o.speeds || []).map(sp => ({ s: 1 - sp.s, v: sp.v })).sort((a, b) => a.s - b.s); }))}>REVERSE DIRECTION</button><button class="btn" ${A('tf', () => T.setTool('flow'))}>FLOW TOOL</button></div>`;
-    } else h += vertexHelp;
+    } else h += ptEdit(false);
     h += `<label class="fld">Notes<textarea ${B('wno', v => { o.notes = v; })}>${esc(o.notes || '')}</textarea></label>
       <div class="btns"><button class="btn" ${A('td', () => T.setTool('depth'))}>DEPTH TOOL</button><button class="btn" ${A('ts', () => T.setTool('split'))}>SPLIT TOOL</button><button class="btn dng" ${A('del', T.deleteSel)}>DELETE</button></div>`;
     setTimeout(() => { const b = $('both'); if (b) b.addEventListener('change', () => { V.bothBanks = b.checked; }); });
@@ -189,6 +198,7 @@ const UI = (() => {
       })}`;
     if (o.place === 'radius') h += `<label class="fld">Radius in tiles<input type="number" min="1" max="30" value="${o.rad}" ${B('lr', v => { o.rad = Math.max(1, Math.min(30, v | 0)); })}></label>`;
     if (o.place === 'area') h += `<div class="btns"><button class="btn" ${A('redA', () => { V.target = { id: o.id }; T.setTool('lmarea'); })}>REDRAW AREA</button></div>`;
+    if (o.place === 'area' || (o.cat === 'animal' && V.season !== 'all' && o.seasons[V.season].pts)) h += ptEdit(false);
     h += `<label class="fld">Notes<textarea ${B('lno', v => { o.notes = v; })}>${esc(o.notes || '')}</textarea></label>`;
     if (o.cat === 'animal') {
       h += `<div class="sec">Behaviour by season</div><div class="chips">${[['all', 'ALL']].concat(SEASONS.map(s => [s, SEASON_LABEL[s].toUpperCase()])).map(([k, l]) => `<button class="chip" aria-pressed="${V.season === k}" ${A('ssn:' + k, () => { V.season = k; refresh(); requestDraw(); })}>${l}</button>`).join('')}</div>

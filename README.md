@@ -9,7 +9,7 @@ A browser-based map editor for a 100 × 116 pointy-top hex grid that matches God
 ## What it does
 
 - **Grid:** resizable hex grid, X,Y labels (all labels at 300% zoom and above, on hover below that), and a 0,0 origin you can set yourself (even rows only, so the numbering matches Godot).
-- **Biomes:** shapes that snap to hex corners, edge midpoints and centers. Where up to 3 biomes overlap, the editor creates a striped transition zone you can give a nickname. Tiles with no biome are drawn in gray with a "?".
+- **Biomes:** shapes that snap to hex corners, edge midpoints and centers. Move, add or delete points on any outline or river with the Edit points control. Where up to 3 biomes overlap, the editor creates a striped transition zone you can give a nickname. Tiles with no biome are drawn in gray with a "?".
 - **Map boundary:** one outline for the playable area.
 - **Water:** lakes and ponds, rivers drawn by their center line with banks you can drag on each side, a tool to split water into lake / pond / river parts, stepped depth shading with your own step meanings, and flow speed points.
 - **Landmarks:** land animals, fish, towers, fallen satellites and ancient civilization sites. Each can be placed as a point, a radius or a drawn area. Land animals have a den and a roaming range for each season; fish have season, time-of-day and weather spawn rules; ruins have an era. Custom fields on any landmark.

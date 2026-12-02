@@ -3,7 +3,7 @@
 const V = {
   cam: { x: 0, y: 0, z: 1 }, tool: 'select', sel: null, hover: null, hoverLm: null, draft: null, cursor: null,
   snapOpt: { corner: true, mid: true, center: true }, lmCat: 'tower', lmPlace: 'point', lmRad: 2, depthStep: 2, season: 'all',
-  riverW: 6, bothBanks: false, drag: null, space: false, mouse: { x: 0, y: 0 }, world: { x: 0, y: 0 }, target: null, hotHandle: null, pointers: new Map()
+  riverW: 6, bothBanks: false, ptMode: 'move', ghost: null, drag: null, space: false, mouse: { x: 0, y: 0 }, world: { x: 0, y: 0 }, target: null, hotHandle: null, pointers: new Map()
 };
 const TOOL_INFO = {
   select: { label: 'Select', key: 'V' }, biome: { label: 'Biome', key: 'B' }, boundary: { label: 'Bounds', key: 'M' },
@@ -57,9 +57,35 @@ const T = (() => {
         out.push({ key: 'l' + i, kind: 'bank', x: b.L[i].x, y: b.L[i].y, from: p, i, side: 'l' });
         out.push({ key: 'r' + i, kind: 'bank', x: b.R[i].x, y: b.R[i].y, from: p, i, side: 'r' });
         out.push({ key: 'n' + i, kind: 'node', x: p.x, y: p.y, i });
+        if (i < o.cl.length - 1) { const q = o.cl[i + 1]; out.push({ key: 'na' + i, kind: 'add', river: true, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, i }); }
       });
     }
+    if (V.ptMode === 'delete') return out.filter(h => h.kind === 'v' || h.kind === 'node');
     return out;
+  }
+  /* add / delete points on the selected outline or river center line */
+  function deletePoint(h) {
+    const o = selObj(); if (!o) return;
+    if (h.kind === 'v') { if (h.poly.pts.length > h.poly.min) H.commit(() => { h.poly.pts.splice(h.i, 1); }); else UI.toast('A shape needs at least ' + h.poly.min + ' points.'); }
+    else if (o.cl) { if (o.cl.length > 2) H.commit(() => { o.cl.splice(h.i, 1); o.lw.splice(h.i, 1); o.rw.splice(h.i, 1); }); else UI.toast('A river needs at least 2 points.'); }
+    V.hotHandle = null; requestDraw();
+  }
+  function insertRiverNode(o, i, p) {
+    o.cl.splice(i + 1, 0, { x: p.x, y: p.y });
+    o.lw.splice(i + 1, 0, Math.round((o.lw[i] + o.lw[i + 1]) * 5) / 10);
+    o.rw.splice(i + 1, 0, Math.round((o.rw[i] + o.rw[i + 1]) * 5) / 10);
+  }
+  function nearestEdge(sx, sy) {
+    const w = toWorld(sx, sy), lim = 14 / V.cam.z; let best = null;
+    for (const ep of editPolys()) for (let i = 0; i < ep.pts.length; i++) {
+      const r = G.distSeg(w, ep.pts[i], ep.pts[(i + 1) % ep.pts.length]); if (r.d < lim && (!best || r.d < best.d)) best = { d: r.d, poly: ep, i };
+    }
+    const o = selObj();
+    if (o && V.sel.type === 'water' && o.cl) for (let i = 0; i < o.cl.length - 1; i++) {
+      const r = G.distSeg(w, o.cl[i], o.cl[i + 1]); const wd = Math.max(o.lw[i], o.rw[i], o.lw[i + 1], o.rw[i + 1]);
+      if (r.d < Math.max(lim, wd) && (!best || r.d < best.d)) best = { d: r.d, river: o, i };
+    }
+    return best;
   }
   function handleAt(sx, sy) {
     const hs = handles(); let best = null, bd = 10;
@@ -188,11 +214,20 @@ const T = (() => {
     const tool = V.tool;
     if (tool === 'select') {
       const h = handleAt(sx, sy);
+      if (h && (V.ptMode === 'delete' || ev.altKey || ev.ctrlKey) && (h.kind === 'v' || h.kind === 'node')) { deletePoint(h); return; }
+      if (V.ptMode === 'add' && !(h && h.kind !== 'add')) {
+        const e = nearestEdge(sx, sy);
+        if (e) {
+          const p = snapW(w, ev); H.begin();
+          if (e.river) { insertRiverNode(e.river, e.i, p); V.drag = { kind: 'handle', h: { kind: 'node', i: e.i + 1, key: 'n' + (e.i + 1) } }; }
+          else { e.poly.pts.splice(e.i + 1, 0, { x: p.x, y: p.y }); V.drag = { kind: 'handle', h: { kind: 'v', poly: e.poly, i: e.i + 1, key: e.poly.key + 'v' + (e.i + 1) } }; }
+          V.hotHandle = V.drag.h; V.ghost = null; return;
+        }
+      }
       if (h) {
-        if ((ev.altKey || ev.ctrlKey) && h.kind === 'v') { if (h.poly.pts.length > h.poly.min) H.commit(() => { h.poly.pts.splice(h.i, 1); }); requestDraw(); return; }
-        if ((ev.altKey || ev.ctrlKey) && h.kind === 'node') { const o = selObj(); if (o.cl.length > 2) H.commit(() => { o.cl.splice(h.i, 1); o.lw.splice(h.i, 1); o.rw.splice(h.i, 1); }); requestDraw(); return; }
         H.begin();
-        if (h.kind === 'add') { h.poly.pts.splice(h.i + 1, 0, { x: h.x, y: h.y }); V.drag = { kind: 'handle', h: { kind: 'v', poly: h.poly, i: h.i + 1, key: h.poly.key + 'v' + (h.i + 1) } }; }
+        if (h.kind === 'add' && h.river) { const o = selObj(); insertRiverNode(o, h.i, h); V.drag = { kind: 'handle', h: { kind: 'node', i: h.i + 1, key: 'n' + (h.i + 1) } }; }
+        else if (h.kind === 'add') { h.poly.pts.splice(h.i + 1, 0, { x: h.x, y: h.y }); V.drag = { kind: 'handle', h: { kind: 'v', poly: h.poly, i: h.i + 1, key: h.poly.key + 'v' + (h.i + 1) } }; }
         else V.drag = { kind: 'handle', h };
         V.hotHandle = V.drag.h; return;
       }
@@ -259,7 +294,9 @@ const T = (() => {
     V.hoverLm = hl;
     V.cursor = isDrawTool(V.tool) || V.tool === 'depth' ? snapW(w, ev) : null;
     V.hotHandle = V.tool === 'select' ? handleAt(sx, sy) : null;
-    cv.style.cursor = V.space ? 'grab' : hl || V.hotHandle ? 'pointer' : isDrawTool(V.tool) || ['depth', 'flow', 'landmark'].includes(V.tool) ? 'crosshair' : 'default';
+    V.ghost = null;
+    if (V.tool === 'select' && V.ptMode === 'add' && !(V.hotHandle && V.hotHandle.kind !== 'add')) { const e = nearestEdge(sx, sy); if (e) { const p = snapW(w, ev); V.ghost = { x: p.x, y: p.y }; } }
+    cv.style.cursor = V.space ? 'grab' : V.ghost ? 'copy' : hl || V.hotHandle ? 'pointer' : isDrawTool(V.tool) || ['depth', 'flow', 'landmark'].includes(V.tool) ? 'crosshair' : 'default';
     UI.tip(); requestDraw();
   }
   function onUp(ev) {
@@ -338,7 +375,7 @@ const T = (() => {
     if (mod && ev.key.toLowerCase() === 's') { ev.preventDefault(); IO.saveProject(); return; }
     if (mod) return;
     if (ev.key === ' ') { V.space = true; ev.preventDefault(); return; }
-    if (ev.key === 'Escape') { if (V.draft) cancelDraft(); else if (V.tool !== 'select') setTool('select'); else { V.sel = null; UI.refresh(); requestDraw(); } return; }
+    if (ev.key === 'Escape') { if (V.ptMode !== 'move') { V.ptMode = 'move'; V.ghost = null; UI.refresh(); requestDraw(); } else if (V.draft) cancelDraft(); else if (V.tool !== 'select') setTool('select'); else { V.sel = null; UI.refresh(); requestDraw(); } return; }
     if (ev.key === 'Enter') { if (V.draft) finishDraft(); return; }
     if (ev.key === 'Backspace' && V.draft) { V.draft.pts.pop(); if (!V.draft.pts.length) V.draft = null; requestDraw(); UI.refresh(); ev.preventDefault(); return; }
     if (ev.key === 'Delete' || ev.key === 'Backspace') { deleteSel(); ev.preventDefault(); return; }
