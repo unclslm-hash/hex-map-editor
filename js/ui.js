@@ -9,7 +9,8 @@ const GLYPH_SVG = {
   animal: '<circle cx="0" cy="2.5" r="2.8"/><circle cx="-4.2" cy="-1.5" r="1.2"/><circle cx="-1.5" cy="-4.5" r="1.2"/><circle cx="1.5" cy="-4.5" r="1.2"/><circle cx="4.2" cy="-1.5" r="1.2"/>',
   fish: '<path d="M-6,0 Q-1,-5 4,0 Q-1,5 -6,0 Z M4,0 L7,-3 L7,3 Z"/>',
   flower: '<circle r="1.6"/><circle cx="0" cy="-4" r="2.3"/><circle cx="3.8" cy="-1.24" r="2.3"/><circle cx="2.35" cy="3.24" r="2.3"/><circle cx="-2.35" cy="3.24" r="2.3"/><circle cx="-3.8" cy="-1.24" r="2.3"/>',
-  arch: '<path d="M-5,6 L3.2,-4.6 M-2,-6.2 Q5,-6.5 6.5,0.5"/>'
+  arch: '<path d="M-5,6 L3.2,-4.6 M-2,-6.2 Q5,-6.5 6.5,0.5"/>',
+  crop: '<path d="M0,-2.5 C-3,-5 -7,-3 -6.5,1 C-6,5 -3,7.5 0,6 C3,7.5 6,5 6.5,1 C7,-3 3,-5 0,-2.5 Z M0,-2.5 L0.6,-6.2 M0.6,-5.2 Q3.5,-7.6 5.2,-5.6 Q2.6,-4.2 0.6,-5.2 Z"/>'
 };
 function badgeSVG(cat, size) {
   const col = CAT_COL[cat];
@@ -216,6 +217,11 @@ const UI = (() => {
         <div class="btns"><button class="btn dash" ${A('el', () => listsDialog('times'))}>EDIT TIME &amp; WEATHER LISTS</button></div>`;
     }
     if (o.cat === 'flower') { o.bloom = o.bloom || []; h += `<div class="sec">Blooms in</div><div class="chips">${SEASONS.map(s => `<button class="chip" aria-pressed="${o.bloom.includes(s)}" ${A('bl:' + s, () => H.commit(() => { const i = o.bloom.indexOf(s); if (i < 0) o.bloom.push(s); else o.bloom.splice(i, 1); }))}>${SEASON_LABEL[s].toUpperCase()}</button>`).join('')}</div>`; }
+    if (o.cat === 'crop') {
+      o.crop = o.crop || { plant: [], harvest: [] };
+      const row = (key, arr) => `<div class="chips">${SEASONS.map(s => `<button class="chip" aria-pressed="${arr.includes(s)}" ${A(key + ':' + s, () => H.commit(() => { const i = arr.indexOf(s); if (i < 0) arr.push(s); else arr.splice(i, 1); }))}>${SEASON_LABEL[s].toUpperCase()}</button>`).join('')}</div>`;
+      h += `<div class="sec">Plant in</div>${row('cp', o.crop.plant)}<div class="sec">Harvest in</div>${row('ch', o.crop.harvest)}<div class="help">Can be grown in a garden. Use custom fields for things like yield or growing time.</div>`;
+    }
     if (o.cat === 'civ' || o.cat === 'arch') h += `<label class="fld">Era<select ${B('le', v => { o.era = v; })}><option value="">—</option>${S.lists.eras.map(e => `<option${e === o.era ? ' selected' : ''}>${esc(e)}</option>`).join('')}</select></label><div class="btns"><button class="btn dash" ${A('ee', () => listsDialog('eras'))}>EDIT ERAS</button></div>`;
     h += `<div class="sec">Custom fields</div>${o.custom.map((cf, i) => `<div class="cust"><input placeholder="Field" value="${esc(cf.k)}" aria-label="Field name" ${B('ck' + i, v => { cf.k = v; })}><input placeholder="Value" value="${esc(cf.v)}" aria-label="Field value" ${B('cv' + i, v => { cf.v = v; })}><button class="x" aria-label="Remove field" ${A('cx' + i, () => H.commit(() => o.custom.splice(i, 1)))}>×</button></div>`).join('')}
       <button class="btn dash" ${A('cadd', () => H.commit(() => o.custom.push({ k: '', v: '' })))}>+ ADD FIELD</button>

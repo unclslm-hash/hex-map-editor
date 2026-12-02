@@ -3,11 +3,11 @@
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const SEASON_LABEL = { spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter' };
 const SEASON_COL = { spring: '#8FD16A', summer: '#F2C14E', autumn: '#E0833A', winter: '#9CC8FF' };
-const CATS = ['animal', 'fish', 'flower', 'tower', 'sat', 'civ', 'arch'];
-const CAT_LABEL = { animal: 'Land animal', fish: 'Fish', flower: 'Flower', arch: 'Archaeology site', tower: 'Tower', sat: 'Fallen satellite', civ: 'Ancient civilization' };
-const CAT_SHORT = { animal: 'Animal', fish: 'Fish', flower: 'Flower', tower: 'Tower', sat: 'Satellite', civ: 'Ancient civ.', arch: 'Archaeology' };
-const CAT_PLURAL = { animal: 'Land animals', fish: 'Fish', flower: 'Flowers', arch: 'Archaeology sites', tower: 'Towers', sat: 'Fallen satellites', civ: 'Ancient civilization' };
-const CAT_COL = { animal: '#8FD16A', fish: '#6FC3FF', flower: '#F28FC0', arch: '#D9A866', tower: '#5EE6F0', sat: '#F2C14E', civ: '#C792EA' };
+const CATS = ['animal', 'fish', 'flower', 'crop', 'tower', 'sat', 'civ', 'arch'];
+const CAT_LABEL = { animal: 'Land animal', fish: 'Fish', flower: 'Flower', crop: 'Fruit & vegetable', arch: 'Archaeology site', tower: 'Tower', sat: 'Fallen satellite', civ: 'Ancient civilization' };
+const CAT_SHORT = { animal: 'Animal', fish: 'Fish', flower: 'Flower', crop: 'Fruit & veg', tower: 'Tower', sat: 'Satellite', civ: 'Ancient civ.', arch: 'Archaeology' };
+const CAT_PLURAL = { animal: 'Land animals', fish: 'Fish', flower: 'Flowers', crop: 'Fruits & vegetables', arch: 'Archaeology sites', tower: 'Towers', sat: 'Fallen satellites', civ: 'Ancient civilization' };
+const CAT_COL = { animal: '#8FD16A', fish: '#6FC3FF', flower: '#F28FC0', crop: '#F0735A', arch: '#D9A866', tower: '#5EE6F0', sat: '#F2C14E', civ: '#C792EA' };
 const BIOME_COLORS = ['#3FB8A0', '#E0833A', '#7BC24A', '#9CC8FF', '#B39A6B', '#D86FA8', '#C9C35A', '#7E8CE0', '#E05A5A', '#5AC7C7'];
 const AUTOSAVE_KEY = 'snakerat.hexmap.autosave.v1';
 
@@ -20,6 +20,7 @@ function defaultLists() {
       animal: ['Grazer', 'Predator', 'Scavenger', 'Flyer'],
       fish: ['Lake species', 'River species', 'Pond species'],
       flower: ['Wildflower', 'Medicinal herb', 'Rare bloom'],
+      crop: ['Fruit', 'Vegetable', 'Root crop', 'Berry', 'Grain'],
       arch: ['Dig site', 'Artifact cache', 'Fossil bed', 'Buried structure'],
       tower: ['Relay spire', 'Watchtower', 'Beacon'],
       sat: ['Orbital array', 'Probe', 'Debris'],
@@ -52,7 +53,7 @@ function newLandmark(cat, t) {
   return {
     id: newId('lm'), cat, sub: (S.lists.subtypes[cat] || [])[0] || '', name: 'New ' + CAT_LABEL[cat].toLowerCase(), notes: '',
     t: { c: t.c, r: t.r }, place: 'point', rad: 1, pts: null, custom: [],
-    era: cat === 'civ' || cat === 'arch' ? (S.lists.eras[0] || '') : '', bloom: [],
+    era: cat === 'civ' || cat === 'arch' ? (S.lists.eras[0] || '') : '', bloom: [], crop: { plant: [], harvest: [] },
     fish: { seasons: [], times: [], weather: [] },
     seasons: { spring: { beh: '', pts: null }, summer: { beh: '', pts: null }, autumn: { beh: '', pts: null }, winter: { beh: '', pts: null } }
   };
@@ -94,7 +95,7 @@ function upgrade(m) {
   for (const k of Object.keys(b)) if (m[k] === undefined) m[k] = b[k];
   m.lists = Object.assign(defaultLists(), m.lists || {});
   for (const c of CATS) if (!m.lists.subtypes[c]) m.lists.subtypes[c] = defaultLists().subtypes[c] || [];
-  for (const o of m.landmarks || []) if (!o.bloom) o.bloom = [];
+  for (const o of m.landmarks || []) { if (!o.bloom) o.bloom = []; if (!o.crop) o.crop = { plant: [], harvest: [] }; }
   return m;
 }
 
@@ -130,6 +131,7 @@ function sampleMap() {
   lm('fish', [62, 82], { name: 'Riverback', sub: 'River species', fish: { seasons: ['summer', 'autumn'], times: ['Day'], weather: ['Clear', 'Cloudy'] } });
   lm('animal', [80, 70], { name: 'Frost stalker', sub: 'Predator', notes: 'Solitary.' });
   lm('flower', [36, 70], { name: 'Duskbell meadow', sub: 'Medicinal herb', place: 'radius', rad: 1, bloom: ['spring', 'summer'], notes: 'Petals glow faintly at night.' });
+  lm('crop', [40, 76], { name: 'Wild sunplum grove', sub: 'Fruit', place: 'radius', rad: 1, crop: { plant: ['spring'], harvest: ['autumn'] }, notes: 'Cuttings grow well in a garden plot.' });
   lm('arch', [20, 30], { name: 'Steppe dig 1', sub: 'Dig site', era: 'First Builders', notes: 'Half-buried wall segment.' });
   S.zoneNames = {};
   return S;
