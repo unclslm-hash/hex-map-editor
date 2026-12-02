@@ -4,7 +4,7 @@ This is a hex map editor project for worldbuilding (Snakerat Games).
 
 **Live editor:** https://unclslm-hash.github.io/hex-map-editor/
 
-A browser-based map editor for a 100 × 116 pointy-top hex grid that matches Godot's TileSet settings (Hexagon / Stacked / Horizontal offset). It has no dependencies and no build step. Open `index.html` in any modern browser, online or offline.
+A browser-based map editor for a pointy-top hex grid (new maps start at 50 × 58 tiles; resize anytime) that matches Godot's TileSet settings (Hexagon / Stacked / Horizontal offset). It has no dependencies and no build step. Open `index.html` in any modern browser, online or offline.
 
 ## What it does
 

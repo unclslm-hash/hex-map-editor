@@ -26,7 +26,7 @@ function defaultLists() {
 }
 function blankMap() {
   return {
-    v: 1, name: 'Map 01', cols: 100, rows: 116, origin: { c: 50, r: 58 },
+    v: 1, name: 'Map 01', cols: 50, rows: 58, origin: { c: 25, r: 28 },
     boundary: null, biomes: [], zoneNames: {}, water: [], depthPts: [], landmarks: [],
     depthSteps: [
       { label: 'Shallow, walkable', color: '#5FB8F0' },
@@ -96,7 +96,7 @@ function upgrade(m) {
 
 /* ---- sample map, so the editor opens mid-use ---- */
 function sampleMap() {
-  S = blankMap(); S.name = 'Sample continent';
+  S = blankMap(); S.name = 'Sample continent'; S.cols = 100; S.rows = 116; S.origin = { c: 50, r: 58 };
   const C = (c, r) => G.center(c, r);
   const K = (c, r, i) => G.corners(c, r)[i];
   S.boundary = [C(8, 10), C(30, 6), C(55, 8), C(78, 5), C(92, 14), C(94, 40), C(90, 62), C(95, 86), C(86, 106), C(60, 110), C(34, 108), C(12, 98), C(6, 70), C(10, 40)];
