@@ -91,6 +91,8 @@ const Rnd = (() => {
       case 'sat': ctx.rotate(-Math.PI / 6); ctx.rect(-2.5, -2.5, 5, 5); ctx.rect(-8, -1.8, 4, 3.6); ctx.rect(4, -1.8, 4, 3.6); break;
       case 'civ': ctx.moveTo(-4.5, 5); ctx.lineTo(-4.5, 0); ctx.moveTo(0, 5); ctx.lineTo(0, 0); ctx.moveTo(4.5, 5); ctx.lineTo(4.5, 0); ctx.moveTo(-6, 5); ctx.lineTo(6, 5); ctx.moveTo(-6, 0); ctx.lineTo(6, 0); ctx.lineTo(0, -5); ctx.closePath(); break;
       case 'animal': ctx.moveTo(2.8, 2.5); ctx.arc(0, 2.5, 2.8, 0, Math.PI * 2); for (const [x, y] of [[-4.2, -1.5], [-1.5, -4.5], [1.5, -4.5], [4.2, -1.5]]) { ctx.moveTo(x + 1.2, y); ctx.arc(x, y, 1.2, 0, Math.PI * 2); } break;
+      case 'flower': ctx.moveTo(1.6, 0); ctx.arc(0, 0, 1.6, 0, Math.PI * 2); for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * Math.PI * 2 / 5, x = Math.cos(a) * 4, y = Math.sin(a) * 4; ctx.moveTo(x + 2.3, y); ctx.arc(x, y, 2.3, 0, Math.PI * 2); } break;
+      case 'arch': ctx.moveTo(-5, 6); ctx.lineTo(3.2, -4.6); ctx.moveTo(-2, -6.2); ctx.quadraticCurveTo(5, -6.5, 6.5, 0.5); break;
       case 'fish': ctx.moveTo(-6, 0); ctx.quadraticCurveTo(-1, -5, 4, 0); ctx.quadraticCurveTo(-1, 5, -6, 0); ctx.closePath(); ctx.moveTo(4, 0); ctx.lineTo(7, -3); ctx.lineTo(7, 3); ctx.closePath(); break;
     }
     ctx.stroke(); ctx.restore();

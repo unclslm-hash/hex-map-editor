@@ -7,7 +7,9 @@ const GLYPH_SVG = {
   sat: '<g transform="rotate(-30)"><rect x="-2.5" y="-2.5" width="5" height="5"/><rect x="-8" y="-1.8" width="4" height="3.6"/><rect x="4" y="-1.8" width="4" height="3.6"/></g>',
   civ: '<path d="M-4.5,5 V0 M0,5 V0 M4.5,5 V0 M-6,5 H6 M-6,0 H6 L0,-5 Z"/>',
   animal: '<circle cx="0" cy="2.5" r="2.8"/><circle cx="-4.2" cy="-1.5" r="1.2"/><circle cx="-1.5" cy="-4.5" r="1.2"/><circle cx="1.5" cy="-4.5" r="1.2"/><circle cx="4.2" cy="-1.5" r="1.2"/>',
-  fish: '<path d="M-6,0 Q-1,-5 4,0 Q-1,5 -6,0 Z M4,0 L7,-3 L7,3 Z"/>'
+  fish: '<path d="M-6,0 Q-1,-5 4,0 Q-1,5 -6,0 Z M4,0 L7,-3 L7,3 Z"/>',
+  flower: '<circle r="1.6"/><circle cx="0" cy="-4" r="2.3"/><circle cx="3.8" cy="-1.24" r="2.3"/><circle cx="2.35" cy="3.24" r="2.3"/><circle cx="-2.35" cy="3.24" r="2.3"/><circle cx="-3.8" cy="-1.24" r="2.3"/>',
+  arch: '<path d="M-5,6 L3.2,-4.6 M-2,-6.2 Q5,-6.5 6.5,0.5"/>'
 };
 function badgeSVG(cat, size) {
   const col = CAT_COL[cat];
@@ -91,7 +93,7 @@ const UI = (() => {
     if (t === 'lmarea') h = `<div class="sec">Drawing landmark area</div><div class="help">${TOOL_HELP.lmarea}</div>`;
     if (t === 'river') h += `<label class="fld">Default half-width (each bank)<input type="number" min="1" max="60" step="0.5" value="${V.riverW}" id="rvw"></label>`;
     if (t === 'landmark') {
-      h += `<div class="catpick">${CATS.map(c => `<button aria-pressed="${V.lmCat === c}" ${A('cat:' + c, () => { V.lmCat = c; refresh(); })}>${badgeSVG(c, 26)}${esc(CAT_LABEL[c].split(' ')[0])}</button>`).join('')}</div>`;
+      h += `<div class="catpick">${CATS.map(c => `<button aria-pressed="${V.lmCat === c}" ${A('cat:' + c, () => { V.lmCat = c; refresh(); })}>${badgeSVG(c, 26)}${esc(CAT_SHORT[c])}</button>`).join('')}</div>`;
       h += `<div class="sec">Place as</div>` + segm('pl', [['point', 'POINT'], ['radius', 'RADIUS'], ['area', 'DRAW AREA']], V.lmPlace, v => { V.lmPlace = v; V.draft = null; refresh(); tools(); });
       if (V.lmPlace === 'radius') h += `<div class="row"><label class="fld">Radius in tiles<input type="number" min="1" max="30" value="${V.lmRad}" id="lmrad"></label><div class="mono" style="padding-bottom:10px;color:var(--mu)">= ${G.radius({ c: 0, r: 0 }, V.lmRad).length} tiles</div></div>`;
     }
@@ -213,7 +215,8 @@ const UI = (() => {
         <div class="sec">Weather</div>${chipset('fw', S.lists.weather, o.fish.weather)}
         <div class="btns"><button class="btn dash" ${A('el', () => listsDialog('times'))}>EDIT TIME &amp; WEATHER LISTS</button></div>`;
     }
-    if (o.cat === 'civ') h += `<label class="fld">Era<select ${B('le', v => { o.era = v; })}><option value="">—</option>${S.lists.eras.map(e => `<option${e === o.era ? ' selected' : ''}>${esc(e)}</option>`).join('')}</select></label><div class="btns"><button class="btn dash" ${A('ee', () => listsDialog('eras'))}>EDIT ERAS</button></div>`;
+    if (o.cat === 'flower') { o.bloom = o.bloom || []; h += `<div class="sec">Blooms in</div><div class="chips">${SEASONS.map(s => `<button class="chip" aria-pressed="${o.bloom.includes(s)}" ${A('bl:' + s, () => H.commit(() => { const i = o.bloom.indexOf(s); if (i < 0) o.bloom.push(s); else o.bloom.splice(i, 1); }))}>${SEASON_LABEL[s].toUpperCase()}</button>`).join('')}</div>`; }
+    if (o.cat === 'civ' || o.cat === 'arch') h += `<label class="fld">Era<select ${B('le', v => { o.era = v; })}><option value="">—</option>${S.lists.eras.map(e => `<option${e === o.era ? ' selected' : ''}>${esc(e)}</option>`).join('')}</select></label><div class="btns"><button class="btn dash" ${A('ee', () => listsDialog('eras'))}>EDIT ERAS</button></div>`;
     h += `<div class="sec">Custom fields</div>${o.custom.map((cf, i) => `<div class="cust"><input placeholder="Field" value="${esc(cf.k)}" aria-label="Field name" ${B('ck' + i, v => { cf.k = v; })}><input placeholder="Value" value="${esc(cf.v)}" aria-label="Field value" ${B('cv' + i, v => { cf.v = v; })}><button class="x" aria-label="Remove field" ${A('cx' + i, () => H.commit(() => o.custom.splice(i, 1)))}>×</button></div>`).join('')}
       <button class="btn dash" ${A('cadd', () => H.commit(() => o.custom.push({ k: '', v: '' })))}>+ ADD FIELD</button>
       <div class="btns"><button class="btn" ${A('openl', () => openList(o.cat, o.id))}>OPEN IN ${esc(CAT_PLURAL[o.cat].toUpperCase())} LIST</button><button class="btn" ${A('ctr', () => T.panTo(G.center(o.t.c, o.t.r), 1.5))}>CENTER ON MAP</button><button class="btn dng" ${A('del', T.deleteSel)}>DELETE</button></div>`;
@@ -348,7 +351,7 @@ const UI = (() => {
       } else {
         let arr = tab === 'subtypes' ? S.lists.subtypes[cat] : S.lists[tab];
         if (tab === 'subtypes') body += `<div class="chips">${CATS.map(c => `<button class="chip" data-sc="${c}" aria-pressed="${c === cat}">${esc(CAT_LABEL[c].toUpperCase())}</button>`).join('')}</div>`;
-        body += `<div class="help">${tab === 'eras' ? 'Oldest first. Ruins pick their era from this list.' : 'Renaming an item also renames it on every landmark that uses it.'}</div><div class="ledit" id="led">${arr.map((v, i) => `<div><input type="text" value="${esc(v)}" data-i="${i}" aria-label="Item ${i + 1}"><button class="x" data-up="${i}" aria-label="Move up">↑</button><button class="x" data-dn="${i}" aria-label="Move down">↓</button><button class="x" data-del="${i}" aria-label="Remove">×</button></div>`).join('')}</div><button class="btn dash" id="ladd">+ ADD</button>`;
+        body += `<div class="help">${tab === 'eras' ? 'Oldest first. Ancient civilization and archaeology sites pick their era from this list.' : 'Renaming an item also renames it on every landmark that uses it.'}</div><div class="ledit" id="led">${arr.map((v, i) => `<div><input type="text" value="${esc(v)}" data-i="${i}" aria-label="Item ${i + 1}"><button class="x" data-up="${i}" aria-label="Move up">↑</button><button class="x" data-dn="${i}" aria-label="Move down">↓</button><button class="x" data-del="${i}" aria-label="Remove">×</button></div>`).join('')}</div><button class="btn dash" id="ladd">+ ADD</button>`;
       }
       openModal('LISTS & DEPTH STEPS', body, `<button class="btn pri" id="lDone">DONE</button>`);
       $('lDone').onclick = () => { closeModal(); refresh(); };

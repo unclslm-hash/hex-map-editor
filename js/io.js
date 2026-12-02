@@ -44,11 +44,11 @@ const IO = (() => {
   /* ---- Excel export ---- */
   function exportXLSX() {
     D.ensure();
-    const LH = ['ID', 'Category', 'Subtype', 'Name', 'X', 'Y', 'Biome', 'Placement', 'Radius', 'Tiles covered', 'Area tiles (X,Y)', 'Notes', 'Era', 'Fish seasons', 'Fish times of day', 'Fish weather',
+    const LH = ['ID', 'Category', 'Subtype', 'Name', 'X', 'Y', 'Biome', 'Placement', 'Radius', 'Tiles covered', 'Area tiles (X,Y)', 'Notes', 'Era', 'Bloom seasons', 'Fish seasons', 'Fish times of day', 'Fish weather',
       ...SEASONS.flatMap(s => [SEASON_LABEL[s] + ' behaviour', SEASON_LABEL[s] + ' range tiles']), 'Custom fields'];
     const LR = S.landmarks.map(o => {
       const g = gx(o.t), ts = lmTiles(o);
-      return [o.id, CAT_LABEL[o.cat], o.sub, o.name, g.x, g.y, D.biomeNames(o.t), o.place, o.place === 'radius' ? o.rad : '', ts.length, o.place === 'point' ? '' : tilesStr(ts), o.notes, o.cat === 'civ' ? o.era : '',
+      return [o.id, CAT_LABEL[o.cat], o.sub, o.name, g.x, g.y, D.biomeNames(o.t), o.place, o.place === 'radius' ? o.rad : '', ts.length, o.place === 'point' ? '' : tilesStr(ts), o.notes, o.cat === 'civ' || o.cat === 'arch' ? o.era : '', o.cat === 'flower' ? (o.bloom || []).map(s => SEASON_LABEL[s]).join(', ') : '',
         o.cat === 'fish' ? o.fish.seasons.map(s => SEASON_LABEL[s]).join(', ') : '', o.cat === 'fish' ? o.fish.times.join(', ') : '', o.cat === 'fish' ? o.fish.weather.join(', ') : '',
         ...SEASONS.flatMap(s => o.cat === 'animal' ? [o.seasons[s].beh, o.seasons[s].pts ? polyTiles(o.seasons[s].pts).length : ''] : ['', '']),
         o.custom.filter(c => c.k || c.v).map(c => c.k + ': ' + c.v).join(' | ')];
@@ -68,7 +68,7 @@ const IO = (() => {
     }
     const MR = [['Field', 'Value'], ['Map name', S.name], ['Grid columns', S.cols], ['Grid rows', S.rows], ['Origin grid column', S.origin.c], ['Origin grid row', S.origin.r], ['Godot tile shape', 'Hexagon'], ['Godot tile layout', 'Stacked'], ['Godot tile offset axis', 'Horizontal'], ['Tile sizes (px)', '32×37, 64×74, 128×148'], ['Coordinates', 'X,Y are Godot map coordinates (Vector2i). Grid col/row count from the top-left tile.'], ['Exported', new Date().toLocaleString()]];
     const bytes = XL.build([
-      { name: 'Landmarks', rows: [LH, ...LR], widths: [10, 18, 16, 24, 6, 6, 20, 10, 8, 10, 30, 40, 18, 18, 18, 18, 30, 10, 30, 10, 30, 10, 30, 10, 36] },
+      { name: 'Landmarks', rows: [LH, ...LR], widths: [10, 18, 16, 24, 6, 6, 20, 10, 8, 10, 30, 40, 18, 18, 18, 18, 18, 30, 10, 30, 10, 30, 10, 30, 10, 36] },
       { name: 'Water', rows: [WH, ...WR], widths: [10, 22, 8, 18, 18, 8, 10, 28, 10, 10, 34, 10, 10, 36] },
       { name: 'Depth Points', rows: [DH, ...DR], widths: [10, 10, 22, 6, 6, 6, 32, 8] },
       { name: 'Depth Steps', rows: [['Step', 'Meaning', 'Colour'], ...SR], widths: [6, 40, 10] },
@@ -107,7 +107,8 @@ const IO = (() => {
         }
         const pl = sv(row['Placement']).toLowerCase(); if (pl === 'point' || pl === 'radius' || (pl === 'area' && o.pts)) o.place = pl;
         if (row['Radius'] !== '' && isFinite(+row['Radius'])) o.rad = Math.max(1, Math.min(30, +row['Radius'] | 0));
-        if (o.cat === 'civ' && 'Era' in row) { o.era = sv(row['Era']); if (o.era && !S.lists.eras.includes(o.era)) S.lists.eras.push(o.era); }
+        if (o.cat === 'flower' && 'Bloom seasons' in row) o.bloom = sv(row['Bloom seasons']).split(',').map(seasonKey).filter(Boolean);
+        if ((o.cat === 'civ' || o.cat === 'arch') && 'Era' in row) { o.era = sv(row['Era']); if (o.era && !S.lists.eras.includes(o.era)) S.lists.eras.push(o.era); }
         if (o.cat === 'fish') {
           const sp = v => sv(v).split(',').map(s => s.trim()).filter(Boolean);
           if ('Fish seasons' in row) o.fish.seasons = sp(row['Fish seasons']).map(seasonKey).filter(Boolean);
@@ -173,7 +174,8 @@ const IO = (() => {
       depth_points: S.depthPts.map(d => { const g = xy(G.tileAt(d.x, d.y)); return { id: d.id, water: d.wid, x: g[0], y: g[1], step: d.step, metres: d.m || '' }; }),
       landmarks: S.landmarks.map(o => {
         const g = xy(o.t); const r = { id: o.id, category: o.cat, subtype: o.sub, name: o.name, x: g[0], y: g[1], biomes: D.biomesAt(o.t), placement: o.place, radius: o.place === 'radius' ? o.rad : 0, tiles: lmTiles(o).map(xy), notes: o.notes, custom: Object.fromEntries(o.custom.filter(c => c.k).map(c => [c.k, c.v])) };
-        if (o.cat === 'civ') r.era = o.era;
+        if (o.cat === 'civ' || o.cat === 'arch') r.era = o.era;
+        if (o.cat === 'flower') r.bloom_seasons = o.bloom || [];
         if (o.cat === 'fish') r.spawn = { seasons: o.fish.seasons, times_of_day: o.fish.times, weather: o.fish.weather };
         if (o.cat === 'animal') r.den = { x: g[0], y: g[1] }, r.seasons = Object.fromEntries(SEASONS.map(s => [s, { behavior: o.seasons[s].beh, range_tiles: o.seasons[s].pts ? polyTiles(o.seasons[s].pts).map(xy) : [] }]));
         return r;
