@@ -70,6 +70,22 @@ function pinLabel(td) {
   if (td.pin.lm) { const o = S.landmarks.find(l => l.id === td.pin.lm); return o ? o.name : 'deleted landmark'; }
   return gxs(td.pin);
 }
+/* Condition preview: is a landmark active for a season / time of day / weather?
+   Returns { state: 'on' | 'off' | 'static', tag }. An empty list on a landmark means "any". */
+function lmCondition(o, c) {
+  if (!c) return { state: 'on', tag: '' };
+  const fits = (val, list) => val === 'any' || !list || !list.length || list.includes(val);
+  if (o.cat === 'fish') { const f = o.fish || {}; const ok = fits(c.season, f.seasons) && fits(c.time, f.times) && fits(c.weather, f.weather); return { state: ok ? 'on' : 'off', tag: ok ? 'SPAWNS' : '' }; }
+  if (o.cat === 'flower') { const ok = fits(c.season, o.bloom); return { state: ok ? 'on' : 'off', tag: ok && c.season !== 'any' && (o.bloom || []).length ? 'IN BLOOM' : '' }; }
+  if (o.cat === 'crop') {
+    const cr = o.crop || { plant: [], harvest: [] };
+    if (c.season === 'any' || (!cr.plant.length && !cr.harvest.length)) return { state: 'on', tag: '' };
+    const tags = []; if (cr.plant.includes(c.season)) tags.push('PLANT'); if (cr.harvest.includes(c.season)) tags.push('HARVEST');
+    return { state: tags.length ? 'on' : 'off', tag: tags.join(' · ') };
+  }
+  if (o.cat === 'animal') { const s = c.season !== 'any' && o.seasons ? o.seasons[c.season] : null; return { state: 'on', tag: s && s.beh ? s.beh : '' }; }
+  return { state: 'static', tag: '' };
+}
 function findById(id) {
   return S.landmarks.find(o => o.id === id) || S.water.find(o => o.id === id) || S.biomes.find(o => o.id === id) || S.depthPts.find(o => o.id === id) || null;
 }

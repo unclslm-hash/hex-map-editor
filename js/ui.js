@@ -98,6 +98,7 @@ const UI = (() => {
     if (document.activeElement !== $('mapname')) $('mapname').value = S.name;
     $('symC').setAttribute('aria-pressed', S.symbol !== 'hex'); $('symH').setAttribute('aria-pressed', S.symbol === 'hex');
     if (listState.open) renderList();
+    if (V.cond) condCard();
     if (notesState.open && !(document.activeElement && document.activeElement.id === 'notesText')) renderNotes();
     const openTodos = S.todos.filter(t => !t.done).length; $('btnNotes').innerHTML = 'NOTES' + (openTodos ? `<span class="badge" aria-label="${openTodos} open tasks">${openTodos}</span>` : '');
     status();
@@ -254,7 +255,8 @@ const UI = (() => {
   function renderList(scroll) {
     const el = $('list'); el.classList.add('open'); D.ensure();
     const ls = listState; const q = ls.q.toLowerCase();
-    const rows = S.landmarks.filter(o => (ls.cat === 'all' || o.cat === ls.cat) && (!ls.sub || o.sub === ls.sub) && (!ls.st || (ls.st === 'on') === !!o.t) && (!ls.bio || D.biomesAt(o.t).includes(ls.bio) || (ls.bio === '?' && !D.biomesAt(o.t).length))
+    if (ls.st === 'active' && !V.cond) ls.st = '';
+    const rows = S.landmarks.filter(o => (ls.cat === 'all' || o.cat === ls.cat) && (!ls.sub || o.sub === ls.sub) && (!ls.st || (ls.st === 'active' ? !!(V.cond && o.t && ['fish', 'flower', 'crop', 'animal'].includes(o.cat) && lmCondition(o, V.cond).state === 'on') : (ls.st === 'on') === !!o.t)) && (!ls.bio || D.biomesAt(o.t).includes(ls.bio) || (ls.bio === '?' && !D.biomesAt(o.t).length))
       && (!q || [o.name, o.sub, o.notes, o.id, o.era, gxs(o.t), ...o.custom.map(c => c.k + ' ' + c.v)].join(' ').toLowerCase().includes(q)));
     const subs = ls.cat === 'all' ? [] : (S.lists.subtypes[ls.cat] || []);
     const keepFocus = document.activeElement && document.activeElement.id === 'lq';
@@ -263,7 +265,7 @@ const UI = (() => {
       <div class="tabs">${[['all', 'All']].concat(CATS.map(c => [c, CAT_PLURAL[c]])).map(([k, l]) => `<button class="chip" data-cat="${k}" aria-pressed="${ls.cat === k}">${esc(l.toUpperCase())} ${k === 'all' ? S.landmarks.length : S.landmarks.filter(o => o.cat === k).length}</button>`).join('')}</div>
       <input class="in" id="lq" placeholder="Search name, notes, ID, X,Y…" value="${esc(ls.q)}" aria-label="Search landmarks">
       <div class="row" style="align-items:flex-end"><label class="fld">New landmark<select id="lnc">${CATS.map(c => `<option value="${c}"${c === (ls.cat === 'all' ? ls.newCat : ls.cat) ? ' selected' : ''}>${esc(CAT_LABEL[c])}</option>`).join('')}</select></label><button class="btn pri" id="lnew">+ ADD TO LIST</button></div>
-      <div class="row">${subs.length ? `<label class="fld">Subtype<select id="lsub"><option value="">All</option>${subs.map(s => `<option${s === ls.sub ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></label>` : ''}<label class="fld">Biome<select id="lbio"><option value="">All</option>${S.biomes.map(b => `<option value="${b.id}"${b.id === ls.bio ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}<option value="?"${ls.bio === '?' ? ' selected' : ''}>Unknown</option></select></label><label class="fld">Status<select id="lst"><option value="">All</option><option value="on"${ls.st === 'on' ? ' selected' : ''}>On map</option><option value="off"${ls.st === 'off' ? ' selected' : ''}>Not placed</option></select></label></div>
+      <div class="row">${subs.length ? `<label class="fld">Subtype<select id="lsub"><option value="">All</option>${subs.map(s => `<option${s === ls.sub ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></label>` : ''}<label class="fld">Biome<select id="lbio"><option value="">All</option>${S.biomes.map(b => `<option value="${b.id}"${b.id === ls.bio ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}<option value="?"${ls.bio === '?' ? ' selected' : ''}>Unknown</option></select></label><label class="fld">Status<select id="lst"><option value="">All</option><option value="on"${ls.st === 'on' ? ' selected' : ''}>On map</option><option value="off"${ls.st === 'off' ? ' selected' : ''}>Not placed</option>${V.cond ? `<option value="active"${ls.st === 'active' ? ' selected' : ''}>Active in preview</option>` : ''}</select></label></div>
       <div class="help" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><span style="display:flex;gap:6px;align-items:center">${statusDot({ t: 1 })}On the map</span><span style="display:flex;gap:6px;align-items:center">${statusDot({})}Not placed yet (${S.landmarks.filter(o => !o.t).length})</span></div></div>
       <div class="body">${rows.length ? `<table><thead><tr><th></th><th>Name</th><th>Subtype</th><th>Biome</th><th style="text-align:right">X,Y</th></tr></thead><tbody>${rows.map(o => `<tr class="it${(V.sel && V.sel.id === o.id) || ls.hi === o.id ? ' on' : ''}" data-id="${o.id}" tabindex="0"><td><div style="display:flex;gap:6px;align-items:center">${statusDot(o)}${badgeSVG(o.cat, 22)}</div></td><td>${esc(o.name)}<div class="mono" style="color:var(--mu);font-size:11px">${o.id}</div></td><td>${esc(o.sub)}</td><td>${esc(D.biomeNames(o.t))}</td><td class="n">${o.t ? gxs(o.t) : '<span style="color:#F2C14E">not placed</span>'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No landmarks match. Clear the search or pick another tab.</div>'}</div>`;
     $('lclose').onclick = closeList;
@@ -288,6 +290,39 @@ const UI = (() => {
     });
     const nb = el.querySelector('.body'); if (nb) nb.scrollTop = keepScroll;
     if (scroll && ls.hi) { const tr = el.querySelector(`tr[data-id="${ls.hi}"]`); if (tr) tr.scrollIntoView({ block: 'center' }); }
+  }
+
+  /* ---------- condition preview ---------- */
+  let condMin = false;
+  function condCard() {
+    const el = $('condcard'), c = V.cond;
+    $('btnCond').setAttribute('aria-pressed', !!c);
+    if (!c) { el.style.display = 'none'; return; }
+    const chipRow = (key, vals, cur, label) => `<div class="chips">${[['any', 'ANY']].concat(vals.map(v => [v, (label ? label(v) : v).toUpperCase()])).map(([v, l]) => `<button class="chip" data-ck="${key}" data-cv="${esc(v)}" aria-pressed="${cur === v}">${esc(l)}</button>`).join('')}</div>`;
+    const by = cat => S.landmarks.filter(o => o.cat === cat && o.t);
+    const on = arr => arr.filter(o => lmCondition(o, c).state === 'on');
+    const fish = by('fish'), fl = by('flower'), cr = by('crop'), an = by('animal');
+    const crOn = on(cr); const plant = crOn.filter(o => /PLANT/.test(lmCondition(o, c).tag)).length, harvest = crOn.filter(o => /HARVEST/.test(lmCondition(o, c).tag)).length;
+    const roaming = c.season === 'any' ? 0 : an.filter(o => o.seasons[c.season] && o.seasons[c.season].pts).length;
+    const sumLine = [c.season === 'any' ? 'Any season' : SEASON_LABEL[c.season], c.time === 'any' ? 'any time' : c.time, c.weather === 'any' ? 'any weather' : c.weather].join(' · ');
+    if (condMin) {
+      el.innerHTML = `<div style="display:flex;align-items:center;gap:8px"><div style="flex:1"><div class="sec" style="font-size:11px">Condition preview</div><div style="font-size:13px">${esc(sumLine)} · ${on(fish).length}/${fish.length} fish · ${on(fl).length}/${fl.length} in bloom</div></div><button class="mini" id="condMax">EXPAND</button><button class="x" id="condX" aria-label="Close preview" style="width:30px">×</button></div>`;
+      el.style.display = 'flex'; el.style.width = 'auto';
+      $('condMax').onclick = () => { condMin = false; condCard(); };
+      $('condX').onclick = () => { V.cond = null; condCard(); requestDraw(); if (listState.open) renderList(); };
+      return;
+    }
+    el.style.width = 'min(470px,calc(100% - 24px))';
+    el.innerHTML = `<div style="display:flex;align-items:center;gap:8px"><div class="sec" style="flex:1">Condition preview</div><button class="mini" id="condMin">MINIMIZE</button><button class="x" id="condX" aria-label="Close preview" style="width:30px">×</button></div>
+      <div class="sec" style="font-size:11px">Season</div>${chipRow('season', SEASONS, c.season, s => SEASON_LABEL[s])}
+      <div class="sec" style="font-size:11px">Time of day <span style="text-transform:none;letter-spacing:0;font-family:Inter">(fish only)</span></div>${chipRow('time', S.lists.times, c.time)}
+      <div class="sec" style="font-size:11px">Weather <span style="text-transform:none;letter-spacing:0;font-family:Inter">(fish only)</span></div>${chipRow('weather', S.lists.weather, c.weather)}
+      <div class="kv" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-top:4px"><div><span>Fish spawning</span>${on(fish).length} / ${fish.length}</div><div><span>Flowers in bloom</span>${on(fl).length} / ${fl.length}</div><div><span>Crops</span>${c.season === 'any' ? cr.length : (plant + ' plant · ' + harvest + ' harvest')}</div><div><span>Herds roaming</span>${c.season === 'any' ? '—' : roaming + ' / ' + an.length}</div></div>
+      <div class="help" style="font-size:11.5px">Bright = active now. Faded = not active. Towers, satellites and ruins don't change, so they're dimmed. A landmark with nothing set counts as always active.</div>`;
+    el.style.display = 'flex';
+    $('condMin').onclick = () => { condMin = true; condCard(); };
+    $('condX').onclick = () => { V.cond = null; condCard(); requestDraw(); if (listState.open) renderList(); };
+    el.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => { V.cond[b.dataset.ck] = b.dataset.cv; condCard(); requestDraw(); if (listState.open) renderList(); });
   }
 
   /* ---------- notes & to-do panel ---------- */
@@ -480,6 +515,7 @@ const UI = (() => {
     $('symC').onclick = () => H.commit(() => { S.symbol = 'circle'; }); $('symH').onclick = () => H.commit(() => { S.symbol = 'hex'; });
     $('btnList').onclick = () => listState.open ? closeList() : openList('all');
     $('btnNotes').onclick = () => notesState.open ? closeNotes() : openNotes();
+    $('btnCond').onclick = () => { V.cond = V.cond ? null : { season: 'any', time: 'any', weather: 'any' }; condCard(); requestDraw(); if (listState.open) renderList(); };
     $('mClose').onclick = closeModal; $('modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
     $('snC').onchange = e => { V.snapOpt.corner = e.target.checked; requestDraw(); };
     $('snM').onchange = e => { V.snapOpt.mid = e.target.checked; requestDraw(); };

@@ -254,6 +254,7 @@ const Rnd = (() => {
     if (L.landmarks) {
       for (const lm of S.landmarks) {
         const isSel = o.sel && o.sel.id === lm.id; const col = CAT_COL[lm.cat];
+        const cs = o.cond ? lmCondition(lm, o.cond).state : 'on'; ctx.globalAlpha = cs === 'off' ? 0.15 : cs === 'static' ? 0.4 : 1;
         if (!lm.t) { /* not on the map yet: only its animal ranges can show */ }
         else if (lm.place === 'radius') {
           ctx.beginPath(); for (const t of lmTiles(lm)) hexPath(ctx, t.c, t.r);
@@ -262,13 +263,15 @@ const Rnd = (() => {
           ctx.beginPath(); for (const t of lmTiles(lm)) hexPath(ctx, t.c, t.r); ctx.fillStyle = hexA(col, isSel ? 0.2 : 0.1); ctx.fill();
           ctx.beginPath(); polyPath(ctx, lm.pts); ctx.setLineDash([lw(6), lw(4)]); ctx.strokeStyle = hexA(col, isSel ? 1 : 0.6); ctx.lineWidth = lw(isSel ? 2 : 1.2); ctx.stroke(); ctx.setLineDash([]);
         }
-        if (lm.cat === 'animal' && !ex && isSel) {
+        ctx.globalAlpha = 1;
+        const condSeason = o.cond && o.cond.season !== 'any' ? o.cond.season : null;
+        if (lm.cat === 'animal' && !ex && (isSel || condSeason)) {
           for (const s of SEASONS) {
             const rg = lm.seasons[s]; if (!rg || !rg.pts || rg.pts.length < 3) continue;
-            const act = o.season === 'all' || o.season === s; if (!act) continue;
+            const act = condSeason ? s === condSeason : (o.season === 'all' || o.season === s); if (!act) continue;
             ctx.beginPath(); polyPath(ctx, rg.pts); ctx.fillStyle = hexA(SEASON_COL[s], 0.14); ctx.fill();
             ctx.setLineDash(s === 'autumn' ? [lw(6), lw(4)] : s === 'winter' ? [lw(2), lw(3)] : []); ctx.strokeStyle = SEASON_COL[s]; ctx.lineWidth = lw(2); ctx.stroke(); ctx.setLineDash([]);
-            const bb = G.bbox(rg.pts); const top = rg.pts.reduce((a, p) => p.y < a.y ? p : a, rg.pts[0]); ctx.fillStyle = SEASON_COL[s]; ctx.font = `700 ${lw(12)}px Rajdhani, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(SEASON_LABEL[s].toUpperCase() + ' RANGE', top.x, bb.y0 - lw(4));
+            const bb = G.bbox(rg.pts); const top = rg.pts.reduce((a, p) => p.y < a.y ? p : a, rg.pts[0]); ctx.fillStyle = SEASON_COL[s]; ctx.font = `700 ${lw(12)}px Rajdhani, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText((condSeason && !isSel ? lm.name.toUpperCase() + ' · ' : '') + SEASON_LABEL[s].toUpperCase() + ' RANGE', top.x, bb.y0 - lw(4));
           }
         }
       }
@@ -341,7 +344,12 @@ const Rnd = (() => {
       items.sort((a, b) => (a.lm.id === hid) - (b.lm.id === hid) || (a.lm.id === sid) - (b.lm.id === sid));
       for (const it of items) {
         const st = it.lm.id === hid ? 'hover' : it.lm.id === sid ? 'sel' : '';
+        const cd = o.cond ? lmCondition(it.lm, o.cond) : null;
+        if (cd && cd.state === 'on' && !st) { ctx.beginPath(); ctx.arc(it.x, it.y, rad * 1.6, 0, Math.PI * 2); ctx.fillStyle = hexA(CAT_COL[it.lm.cat], 0.22); ctx.fill(); }
+        ctx.globalAlpha = cd && !st ? (cd.state === 'off' ? 0.22 : cd.state === 'static' ? 0.45 : 1) : 1;
         badge(ctx, it.lm.cat, it.x, it.y, st === 'hover' ? rad * 1.15 : rad, S.symbol, st);
+        ctx.globalAlpha = 1;
+        if (cd && cd.state === 'on' && cd.tag && !ex && z >= 0.45) { const tg = cd.tag.length > 34 ? cd.tag.slice(0, 33) + '…' : cd.tag; ctx.font = '700 10.5px Rajdhani, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; const wd = ctx.measureText(tg).width; ctx.fillStyle = 'rgba(5,12,20,0.85)'; ctx.fillRect(it.x - wd / 2 - 4, it.y + rad + 3, wd + 8, 14); ctx.fillStyle = CAT_COL[it.lm.cat]; ctx.fillText(tg, it.x, it.y + rad + 5); }
         if (!ex && (z >= 2.5 || st)) { ctx.font = '600 12px Rajdhani, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(5,12,20,0.7)'; const wd = ctx.measureText(it.lm.name).width; ctx.fillRect(it.x + rad + 4, it.y - 8, wd + 8, 16); ctx.fillStyle = CAT_COL[it.lm.cat]; ctx.fillText(it.lm.name, it.x + rad + 8, it.y + 0.5); }
         iconHits.push({ id: it.lm.id, x: it.x, y: it.y, r: rad + 3 });
       }

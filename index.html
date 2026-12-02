@@ -30,6 +30,7 @@ header{display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--
 .pill{padding:5px 7px;font-size:12px}
 .hb:hover,.pill:hover{border-color:var(--bd2)}
 .hb[disabled]{opacity:.4;cursor:default}
+.hb[aria-pressed=true]{background:var(--cy2);color:var(--cy);border-color:var(--bd2)}
 .hb.pri{background:var(--cy);color:#04202A;border-color:var(--cy)}
 .pill[aria-pressed=true]{background:var(--cy2);color:var(--cy);border-color:var(--bd2)}
 .grp{display:flex;gap:4px}
@@ -159,6 +160,7 @@ table.t td,table.t th{border-bottom:1px solid var(--bd);padding:6px 4px;text-ali
   <div class="grp" id="layers" role="group" aria-label="Layers"></div>
   <div class="sp"></div>
   <div class="seg" role="group" aria-label="Symbol shape" style="border-color:var(--bd)"><button id="symC" title="Circle symbols">◯</button><button id="symH" title="Hexagon symbols">⬡</button></div>
+  <button class="hb" id="btnCond" title="Preview a season, time of day and weather" aria-pressed="false">CONDITIONS</button>
   <button class="hb" id="btnNotes" title="Notes and to-do list">NOTES</button>
   <button class="hb" id="btnList">LANDMARK LIST</button>
   <div class="zoom" id="zoomlbl">100%</div>
@@ -182,6 +184,7 @@ table.t td,table.t th{border-bottom:1px solid var(--bd);padding:6px 4px;text-ali
     <div id="list" aria-label="Landmark list"></div>
     <div id="notes" aria-label="Notes and to-do list"></div>
     <div id="tip"></div>
+    <div class="card" id="condcard" style="display:none;left:12px;bottom:12px;width:min(470px,calc(100% - 24px))" aria-label="Condition preview"></div>
     <div id="backup" role="status" aria-live="polite"></div>
     <div id="toast" role="status" aria-live="polite"></div>
   </div>

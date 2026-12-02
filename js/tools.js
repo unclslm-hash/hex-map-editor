@@ -3,7 +3,7 @@
 const V = {
   cam: { x: 0, y: 0, z: 1 }, tool: 'select', sel: null, hover: null, hoverLm: null, draft: null, cursor: null,
   snapOpt: { corner: true, mid: true, center: true }, lmCat: 'tower', lmPlace: 'point', lmRad: 2, depthStep: 2, season: 'all',
-  riverW: 6, bothBanks: false, ptMode: 'move', ghost: null, hoverFlag: null, drag: null, space: false, mouse: { x: 0, y: 0 }, world: { x: 0, y: 0 }, target: null, hotHandle: null, pointers: new Map()
+  riverW: 6, bothBanks: false, ptMode: 'move', ghost: null, hoverFlag: null, cond: null, drag: null, space: false, mouse: { x: 0, y: 0 }, world: { x: 0, y: 0 }, target: null, hotHandle: null, pointers: new Map()
 };
 const TOOL_INFO = {
   select: { label: 'Select', key: 'V' }, biome: { label: 'Biome', key: 'B' }, boundary: { label: 'Bounds', key: 'M' },

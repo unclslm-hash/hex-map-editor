@@ -9,7 +9,7 @@ function paint() {
   const drawing = T.isDrawTool(V.tool) || V.tool === 'depth';
   try {
     Rnd.draw(cv.getContext('2d'), {
-      dpr, cam: V.cam, W: r.width, H: r.height, sel: V.sel, hover: V.hover, hoverLm: V.hoverLm, handles: T.handles(), hotHandle: V.hotHandle, tool: V.tool, season: V.season, ptMode: V.ptMode, ghost: V.ghost, hoverFlag: V.hoverFlag,
+      dpr, cam: V.cam, W: r.width, H: r.height, sel: V.sel, hover: V.hover, hoverLm: V.hoverLm, handles: T.handles(), hotHandle: V.hotHandle, tool: V.tool, season: V.season, ptMode: V.ptMode, ghost: V.ghost, hoverFlag: V.hoverFlag, cond: V.cond,
       preview: V.draft ? { kind: V.draft.kind, pts: V.draft.pts, cursor: V.cursor, color: T.draftColor(), width: V.riverW } : null,
       snapShow: drawing && V.cursor && V.cam.z >= 1.2 ? { tile: V.cursor.tile, opt: V.snapOpt } : null,
       cursorSnap: drawing ? V.cursor : null
