@@ -1,0 +1,398 @@
+'use strict';
+/* Inspector, tool rail, top bar, landmark list, dialogs. */
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = id => document.getElementById(id);
+const GLYPH_SVG = {
+  tower: '<path d="M-2,6 L0,-6 L2,6 M-4,6 H4 M-3,-1 H3"/>',
+  sat: '<g transform="rotate(-30)"><rect x="-2.5" y="-2.5" width="5" height="5"/><rect x="-8" y="-1.8" width="4" height="3.6"/><rect x="4" y="-1.8" width="4" height="3.6"/></g>',
+  civ: '<path d="M-4.5,5 V0 M0,5 V0 M4.5,5 V0 M-6,5 H6 M-6,0 H6 L0,-5 Z"/>',
+  animal: '<circle cx="0" cy="2.5" r="2.8"/><circle cx="-4.2" cy="-1.5" r="1.2"/><circle cx="-1.5" cy="-4.5" r="1.2"/><circle cx="1.5" cy="-4.5" r="1.2"/><circle cx="4.2" cy="-1.5" r="1.2"/>',
+  fish: '<path d="M-6,0 Q-1,-5 4,0 Q-1,5 -6,0 Z M4,0 L7,-3 L7,3 Z"/>'
+};
+function badgeSVG(cat, size) {
+  const col = CAT_COL[cat];
+  const base = S.symbol === 'hex' ? '<polygon points="0,-10.2 8.8,-5.1 8.8,5.1 0,10.2 -8.8,5.1 -8.8,-5.1" fill="#050C14" stroke="' + col + '" stroke-width="1.3"/>' : '<circle r="9.5" fill="#050C14" stroke="' + col + '" stroke-width="1.3"/>';
+  return `<svg width="${size}" height="${size}" viewBox="-11 -11 22 22" aria-hidden="true" style="flex:none">${base}<g fill="none" stroke="${col}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" transform="scale(.85)">${GLYPH_SVG[cat]}</g></svg>`;
+}
+const TOOL_SVG = {
+  select: '<path d="M5 3l14 8-6 2-2 6z"/>',
+  biome: '<path d="M4 6l9-3 7 6-3 10-11-2z"/>',
+  boundary: '<path d="M3 7l6-4 8 2 4 7-3 8-10 1-5-6z" stroke-dasharray="3 2"/>',
+  lake: '<path d="M4 12c0-5 6-7 10-6s7 5 5 9-9 5-12 3-3-4-3-6z"/>',
+  pond: '<ellipse cx="12" cy="13" rx="6" ry="4"/>',
+  river: '<path d="M3 8c3-3 6 3 9 0s6 3 9 0M3 15c3-3 6 3 9 0s6 3 9 0"/>',
+  split: '<path d="M4 12c0-5 6-7 10-6s7 5 5 9-9 5-12 3-3-4-3-6z"/><path d="M6 20L18 4" stroke-dasharray="2 2"/>',
+  depth: '<path d="M12 3v14M7 12l5 5 5-5M5 21h14"/>',
+  flow: '<path d="M3 12h14M13 7l5 5-5 5M3 6h6M3 18h6"/>',
+  landmark: '<path d="M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/>'
+};
+const TOOL_HELP = {
+  biome: 'Click snap points to outline a biome. Click the first point or press <kbd>Enter</kbd> to close it. <kbd>Backspace</kbd> removes the last point, <kbd>Esc</kbd> cancels.',
+  boundary: 'Outline the playable edge of the map. There is only one boundary, so drawing a new one replaces the old one.',
+  lake: 'Click snap points to outline a lake. Close it on the first point or with <kbd>Enter</kbd>.',
+  pond: 'Click snap points to outline a pond. Close it on the first point or with <kbd>Enter</kbd>.',
+  river: 'Click along the river’s center, from source to mouth. That order sets the flow direction. Double-click or press <kbd>Enter</kbd> to finish, then drag the yellow bank handles to shape each side.',
+  split: 'Lake or pond: click two points across it, from outside one edge to outside the other. River: click on it to cut it in two. Each part keeps the same water body name and gets its own type.',
+  depth: 'Click inside water to drop a depth point at the step chosen below. Water is shaded by the nearest points.',
+  flow: 'Click on a river to add a speed point. Speed blends between points. More and brighter arrows mean faster water.',
+  landmark: 'Pick a category and how it is placed, then click a tile. For an area, outline it with snap points; the icon goes to the tile nearest its center.',
+  range: 'Outline this season’s roaming area with snap points. Close it on the first point or with <kbd>Enter</kbd>.',
+  lmarea: 'Outline the landmark’s area. It counts whole tiles whose centers are inside.'
+};
+
+const UI = (() => {
+  let binds = {}, acts = {}, toastT = 0;
+  const listState = { open: false, cat: 'all', q: '', sub: '', bio: '', hi: null };
+
+  function wire(root) {
+    root.querySelectorAll('[data-b]').forEach(el => {
+      const k = el.dataset.b; const ev = el.type === 'checkbox' || el.tagName === 'SELECT' || el.type === 'color' ? 'change' : 'change';
+      el.addEventListener(ev, () => { const f = binds[k]; if (!f) return; const v = el.type === 'checkbox' ? el.checked : el.value; H.commit(() => f(v)); });
+    });
+    root.querySelectorAll('[data-a]').forEach(el => el.addEventListener('click', e => { const f = acts[el.dataset.a]; if (f) f(e, el); }));
+  }
+  const B = (k, f) => { binds[k] = f; return `data-b="${k}"`; };
+  const A = (k, f) => { acts[k] = f; return `data-a="${k}"`; };
+  const kvs = arr => `<div class="kv">${arr.map(([k, v]) => `<div><span>${esc(k)}</span>${esc(v)}</div>`).join('')}</div>`;
+  const segm = (key, opts, cur, f) => `<div class="seg">${opts.map(([v, l]) => `<button aria-pressed="${v === cur}" ${A(key + ':' + v, () => f(v))}>${esc(l)}</button>`).join('')}</div>`;
+
+  /* ---------- tool rail ---------- */
+  function tools() {
+    $('rail').innerHTML = Object.keys(TOOL_INFO).map(t => `<button class="tool" data-t="${t}" aria-pressed="${V.tool === t || (t === 'landmark' && V.tool === 'lmarea') || (t === 'select' && V.tool === 'range')}" title="${TOOL_INFO[t].label} (${TOOL_INFO[t].key})"><svg viewBox="0 0 24 24" aria-hidden="true">${TOOL_SVG[t]}</svg>${TOOL_INFO[t].label.toUpperCase()}</button>`).join('');
+    $('rail').querySelectorAll('.tool').forEach(b => b.addEventListener('click', () => T.setTool(b.dataset.t)));
+    $('snapcard').style.display = T.isDrawTool(V.tool) || V.tool === 'depth' ? 'flex' : 'none';
+  }
+  function layers() {
+    const L = [['grid', 'GRID'], ['coords', 'COORDS'], ['biomes', 'BIOMES'], ['unknown', 'UNKNOWN'], ['water', 'WATER'], ['landmarks', 'LANDMARKS']];
+    $('layers').innerHTML = L.map(([k, l]) => `<button class="pill" data-l="${k}" aria-pressed="${LAY[k]}">${l}</button>`).join('');
+    $('layers').querySelectorAll('.pill').forEach(b => b.addEventListener('click', () => { LAY[b.dataset.l] = !LAY[b.dataset.l]; layers(); requestDraw(); }));
+  }
+
+  /* ---------- inspector ---------- */
+  function refresh() {
+    binds = {}; acts = {};
+    const el = $('insp'); const parts = [];
+    if (V.tool !== 'select') parts.push(toolBlock());
+    const o = T.selObj();
+    if (o) parts.push(selBlock(o));
+    else if (V.tool === 'select') parts.push(overview());
+    el.innerHTML = parts.join('<hr style="border:0;border-top:1px solid var(--bd);width:100%;margin:4px 0">');
+    wire(el);
+    $('btnUndo').disabled = !H.undo.length; $('btnRedo').disabled = !H.redo.length;
+    if (document.activeElement !== $('mapname')) $('mapname').value = S.name;
+    $('symC').setAttribute('aria-pressed', S.symbol !== 'hex'); $('symH').setAttribute('aria-pressed', S.symbol === 'hex');
+    if (listState.open) renderList();
+    status();
+  }
+  function toolBlock() {
+    const t = V.tool; let h = `<div class="sec">${esc((TOOL_INFO[t] || { label: t === 'range' ? 'Draw range' : 'Draw area' }).label)} tool</div><div class="help">${TOOL_HELP[t] || ''}</div>`;
+    if (t === 'range' && V.target) { const o = S.landmarks.find(l => l.id === V.target.id); h = `<div class="sec">Drawing ${SEASON_LABEL[V.target.season]} range</div><div class="ttl">${esc(o ? o.name : '')}</div><div class="help">${TOOL_HELP.range}</div>`; }
+    if (t === 'lmarea') h = `<div class="sec">Drawing landmark area</div><div class="help">${TOOL_HELP.lmarea}</div>`;
+    if (t === 'river') h += `<label class="fld">Default half-width (each bank)<input type="number" min="1" max="60" step="0.5" value="${V.riverW}" id="rvw"></label>`;
+    if (t === 'landmark') {
+      h += `<div class="catpick">${CATS.map(c => `<button aria-pressed="${V.lmCat === c}" ${A('cat:' + c, () => { V.lmCat = c; refresh(); })}>${badgeSVG(c, 26)}${esc(CAT_LABEL[c].split(' ')[0])}</button>`).join('')}</div>`;
+      h += `<div class="sec">Place as</div>` + segm('pl', [['point', 'POINT'], ['radius', 'RADIUS'], ['area', 'DRAW AREA']], V.lmPlace, v => { V.lmPlace = v; V.draft = null; refresh(); tools(); });
+      if (V.lmPlace === 'radius') h += `<div class="row"><label class="fld">Radius in tiles<input type="number" min="1" max="30" value="${V.lmRad}" id="lmrad"></label><div class="mono" style="padding-bottom:10px;color:var(--mu)">= ${G.radius({ c: 0, r: 0 }, V.lmRad).length} tiles</div></div>`;
+    }
+    if (t === 'depth') h += `<div class="sec">Step for new points</div><div class="steps">${S.depthSteps.map((s, i) => `<button aria-pressed="${V.depthStep === i + 1}" ${A('ds:' + i, () => { V.depthStep = i + 1; refresh(); })}><span class="sw" style="background:${esc(s.color)}"></span><b class="mono">${i + 1}</b><span>${esc(s.label)}</span></button>`).join('')}</div><button class="btn dash" ${A('editSteps', () => listsDialog('steps'))}>EDIT STEPS</button>`;
+    if (V.draft && V.draft.pts.length) h += `<div class="kv"><div><span>Points</span>${V.draft.pts.length}</div><div><span>Last snap</span>${esc(V.cursor ? V.cursor.kind : '—')}</div></div><div class="btns">${V.draft.kind !== 'split' ? `<button class="btn pri" ${A('fin', () => T.finishDraft())}>FINISH (ENTER)</button>` : ''}<button class="btn" ${A('undoPt', () => { V.draft.pts.pop(); if (!V.draft.pts.length) V.draft = null; refresh(); requestDraw(); })}>UNDO POINT</button><button class="btn" ${A('cancel', () => T.cancelDraft())}>CANCEL</button></div>`;
+    setTimeout(() => {
+      const rv = $('rvw'); if (rv) rv.addEventListener('change', () => { V.riverW = Math.max(1, +rv.value || 6); });
+      const lr = $('lmrad'); if (lr) lr.addEventListener('change', () => { V.lmRad = Math.max(1, Math.min(30, lr.value | 0)); refresh(); });
+    });
+    return h;
+  }
+  function overview() {
+    D.ensure();
+    let unk = 0; for (let i = 0; i < D.inB.length; i++) if (D.inB[i] && !D.bio[i] && !D.wat[i]) unk++;
+    const counts = CATS.map(c => [CAT_PLURAL[c], S.landmarks.filter(l => l.cat === c).length]);
+    return `<div class="sec">Map</div><div class="ttl">${esc(S.name)}</div>` +
+      kvs([['Grid', S.cols + ' × ' + S.rows], ['Tiles', (S.cols * S.rows).toLocaleString()], ['0,0 at', 'col ' + S.origin.c + ', row ' + S.origin.r], ['Unknown tiles', unk.toLocaleString()], ['Biomes', S.biomes.length], ['Transition zones', D.zones.length], ['Water features', S.water.length], ['Landmarks', S.landmarks.length]]) +
+      `<div class="lst">${counts.map(([k, n], i) => `<div>${badgeSVG(CATS[i], 20)}<span class="g">${esc(k)}</span><span class="mono">${n}</span></div>`).join('')}</div>` +
+      `<div class="btns"><button class="btn" ${A('ol', () => openList('all'))}>LANDMARK LIST</button><button class="btn" ${A('og', gridDialog)}>GRID &amp; ORIGIN</button><button class="btn" ${A('olists', () => listsDialog('times'))}>LISTS &amp; STEPS</button><button class="btn" ${A('fit', () => T.fit())}>FIT MAP (0)</button></div>` +
+      (D.zones.length ? `<div class="sec">Transition zones</div>${zoneRows(D.zones)}` : '') +
+      `<div class="sec">Shortcuts</div><div class="help"><kbd>V</kbd> select · <kbd>B</kbd> biome · <kbd>M</kbd> bounds · <kbd>L</kbd> lake · <kbd>P</kbd> pond · <kbd>R</kbd> river · <kbd>X</kbd> split · <kbd>D</kbd> depth · <kbd>F</kbd> flow · <kbd>K</kbd> landmark<br>Drag empty space or hold <kbd>Space</kbd> to pan · wheel to zoom · <kbd>0</kbd> fit · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Del</kbd> delete</div>`;
+  }
+  function zoneRows(zs) {
+    return `<div class="lst">${zs.map((z, i) => {
+      const cols = z.ids.map(id => (S.biomes.find(b => b.id === id) || {}).color || '#888');
+      const sw = `<svg width="22" height="22" aria-hidden="true" style="flex:none"><defs><pattern id="zp${i}" width="${7 * cols.length}" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">${cols.map((c, k) => `<rect x="${k * 7}" width="7" height="8" fill="${esc(c)}"/>`).join('')}</pattern></defs><rect width="22" height="22" fill="url(#zp${i})"/></svg>`;
+      return `<div style="flex-wrap:wrap">${sw}<div class="g"><input class="in" placeholder="${esc(z.ids.map(id => (S.biomes.find(b => b.id === id) || {}).name).join(' / '))}" value="${esc(S.zoneNames[z.key] || '')}" aria-label="Nickname" ${B('zn:' + z.key, v => { if (v.trim()) S.zoneNames[z.key] = v.trim(); else delete S.zoneNames[z.key]; })}></div><span class="mono" style="color:var(--mu)">${z.tiles.length} tiles</span></div>`;
+    }).join('')}</div><div class="help">Type a nickname for any zone. Up to 3 biomes can overlap.</div>`;
+  }
+  const vertexHelp = '<div class="help">Drag a corner point to move it. Drag a small square on an edge to add a point. <kbd>Alt</kbd>-click a point to remove it.</div>';
+  function selBlock(o) {
+    const s = V.sel; D.ensure();
+    if (s.type === 'boundary') {
+      let n = 0; for (let i = 0; i < D.inB.length; i++) n += D.inB[i];
+      return `<div class="sec">Selected · Map boundary</div><div class="ttl">Map boundary</div>${kvs([['Points', S.boundary.length], ['Tiles inside', n.toLocaleString() + ' / ' + (S.cols * S.rows).toLocaleString()]])}${vertexHelp}<div class="btns"><button class="btn" ${A('redraw', () => T.setTool('boundary'))}>REDRAW</button><button class="btn dng" ${A('del', T.deleteSel)}>DELETE</button></div>`;
+    }
+    if (s.type === 'biome') {
+      const zs = D.zones.filter(z => z.ids.includes(o.id));
+      return `<div class="sec">Selected · Biome</div><div class="ttl"><span class="sw" style="background:${esc(o.color)};width:18px;height:18px"></span>${esc(o.name)}</div>
+        <div class="row"><label class="fld">Name<input value="${esc(o.name)}" ${B('bn', v => { o.name = v.trim() || o.name; })}></label><label class="fld" style="flex:0 0 64px">Colour<input type="color" value="${esc(o.color)}" style="padding:2px;height:38px" ${B('bc', v => { o.color = v; })}></label></div>
+        ${kvs([['ID', o.id], ['Tiles touched', ((D.bioTiles[o.id] || []).length).toLocaleString()], ['Points', o.pts.length], ['Zones', zs.length]])}
+        <label class="fld">Notes<textarea ${B('bno', v => { o.notes = v; })}>${esc(o.notes || '')}</textarea></label>
+        ${zs.length ? '<div class="sec">Transition zones</div>' + zoneRows(zs) : ''}${vertexHelp}
+        <div class="btns"><button class="btn dng" ${A('del', T.deleteSel)}>DELETE BIOME</button></div>`;
+    }
+    if (s.type === 'water') return waterBlock(o);
+    if (s.type === 'depth') {
+      const w = S.water.find(x => x.id === o.wid); const t = G.tileAt(o.x, o.y);
+      return `<div class="sec">Selected · Depth point</div><div class="ttl">Step ${o.step} · ${esc(w ? w.name : '')}</div>
+        <div class="steps">${S.depthSteps.map((st, i) => `<button aria-pressed="${o.step === i + 1}" ${A('dps:' + i, () => { H.commit(() => { o.step = i + 1; V.depthStep = i + 1; }); })}><span class="sw" style="background:${esc(st.color)}"></span><b class="mono">${i + 1}</b><span>${esc(st.label)}</span></button>`).join('')}</div>
+        <label class="fld">Depth in metres (optional)<input value="${esc(o.m || '')}" ${B('dpm', v => { o.m = v; })}></label>
+        ${kvs([['ID', o.id], ['Tile', gxs(t)]])}<div class="btns"><button class="btn" ${A('editSteps', () => listsDialog('steps'))}>EDIT STEPS</button><button class="btn dng" ${A('del', T.deleteSel)}>DELETE</button></div>`;
+    }
+    if (s.type === 'speed') {
+      const sp = o.speeds[s.k]; if (!sp) return '';
+      return `<div class="sec">Selected · Speed point</div><div class="ttl">${esc(o.name)}</div>
+        <div class="row"><label class="fld">Speed (m/s)<input type="number" step="0.1" min="0" value="${sp.v}" ${B('spv', v => { sp.v = Math.max(0, +v || 0); })}></label><label class="fld">Along river (%)<input type="number" min="0" max="100" value="${Math.round(sp.s * 100)}" ${B('sps', v => { sp.s = Math.max(0, Math.min(1, (+v || 0) / 100)); o.speeds.sort((a, b) => a.s - b.s); V.sel.k = o.speeds.indexOf(sp); })}></label></div>
+        <div class="help">Drag the diamond along the river to move it.</div><div class="btns"><button class="btn" ${A('selr', () => T.select({ type: 'water', id: o.id }))}>SELECT RIVER</button><button class="btn dng" ${A('del', T.deleteSel)}>DELETE</button></div>`;
+    }
+    if (s.type === 'landmark') return lmBlock(o);
+    return '';
+  }
+  function waterBlock(o) {
+    const bodies = [...new Set(S.water.map(w => w.body).filter(Boolean))];
+    const dps = S.depthPts.filter(d => d.wid === o.id);
+    let h = `<div class="sec">Selected · Water</div><div class="ttl">${esc(o.name)}</div>
+      <label class="fld">Name<input value="${esc(o.name)}" ${B('wn', v => { o.name = v.trim() || o.name; })}></label>
+      <div class="sec">Type</div>${segm('wk', [['river', 'RIVER'], ['lake', 'LAKE'], ['pond', 'POND']], o.kind, v => H.commit(() => { o.kind = v; }))}
+      <label class="fld">Water body (groups connected parts)<input list="bodies" value="${esc(o.body || '')}" placeholder="e.g. Mirror Basin" ${B('wbd', v => { o.body = v.trim(); })}><datalist id="bodies">${bodies.map(b => `<option value="${esc(b)}">`).join('')}</datalist></label>
+      ${kvs([['ID', o.id], ['Tiles touched', ((D.watTiles[o.id] || []).length).toLocaleString()], ['Depth points', dps.length], ['Shape', o.cl ? 'Center line + banks' : 'Outline']])}
+      <label class="fld">Depth where no points are placed<select ${B('wds', v => { o.defStep = +v; })}>${S.depthSteps.map((st, i) => `<option value="${i + 1}"${o.defStep === i + 1 ? ' selected' : ''}>${i + 1} · ${esc(st.label)}</option>`).join('')}</select></label>`;
+    if (o.cl) {
+      const ws = o.lw.concat(o.rw);
+      h += `<div class="sec">Banks</div><div class="help">Drag yellow squares to move one bank. Drag cyan dots to move the center line. <kbd>Alt</kbd>-click a dot to remove it.</div>
+        <label style="display:flex;gap:8px;font-size:13px;align-items:center"><input type="checkbox" ${V.bothBanks ? 'checked' : ''} id="both">Move both banks together</label>
+        <div class="row"><label class="fld">Set every half-width<input type="number" min="1" step="0.5" placeholder="${Math.min(...ws)}–${Math.max(...ws)}" ${B('wall', v => { const n = Math.max(0.8, +v || 0); if (n) { o.lw = o.lw.map(() => n); o.rw = o.rw.map(() => n); } })}></label></div>
+        <div class="sec">Flow</div><div class="help">Direction follows the center line from the first point (source) to the last (mouth).</div>
+        <div class="lst">${(o.speeds || []).map((sp, k) => `<div><span class="mono" style="color:var(--gold)">◆</span><span class="g">${Math.round(sp.s * 100)}% along</span><span class="mono">${sp.v} m/s</span><button class="mini" ${A('sp' + k, () => T.select({ type: 'speed', id: o.id, k }))}>EDIT</button></div>`).join('') || '<div class="help">No speed points. Use the Flow tool.</div>'}</div>
+        <div class="btns"><button class="btn" ${A('rev', () => H.commit(() => { o.cl.reverse(); const l = o.lw.slice().reverse(), r = o.rw.slice().reverse(); o.lw = r; o.rw = l; o.speeds = (o.speeds || []).map(sp => ({ s: 1 - sp.s, v: sp.v })).sort((a, b) => a.s - b.s); }))}>REVERSE DIRECTION</button><button class="btn" ${A('tf', () => T.setTool('flow'))}>FLOW TOOL</button></div>`;
+    } else h += vertexHelp;
+    h += `<label class="fld">Notes<textarea ${B('wno', v => { o.notes = v; })}>${esc(o.notes || '')}</textarea></label>
+      <div class="btns"><button class="btn" ${A('td', () => T.setTool('depth'))}>DEPTH TOOL</button><button class="btn" ${A('ts', () => T.setTool('split'))}>SPLIT TOOL</button><button class="btn dng" ${A('del', T.deleteSel)}>DELETE</button></div>`;
+    setTimeout(() => { const b = $('both'); if (b) b.addEventListener('change', () => { V.bothBanks = b.checked; }); });
+    return h;
+  }
+  function lmBlock(o) {
+    const tiles = lmTiles(o); const subs = S.lists.subtypes[o.cat] || [];
+    let h = `<div class="sec">Selected · ${esc(CAT_LABEL[o.cat])}</div><div class="ttl">${badgeSVG(o.cat, 34)}${esc(o.name)}</div>
+      <label class="fld">Name<input value="${esc(o.name)}" ${B('ln', v => { o.name = v.trim() || o.name; })}></label>
+      <div class="row"><label class="fld">Category<select ${B('lc', v => { o.cat = v; o.sub = (S.lists.subtypes[v] || [])[0] || ''; })}>${CATS.map(c => `<option value="${c}"${c === o.cat ? ' selected' : ''}>${esc(CAT_LABEL[c])}</option>`).join('')}</select></label>
+      <label class="fld">Subtype<select ${B('ls', v => { o.sub = v; })}>${(subs.includes(o.sub) || !o.sub ? subs : [o.sub, ...subs]).map(x => `<option${x === o.sub ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label></div>
+      ${kvs([['ID', o.id], [o.cat === 'animal' ? 'Den tile (X,Y)' : 'Icon tile (X,Y)', gxs(o.t)], ['Biome', D.biomeNames(o.t)], ['Tiles covered', tiles.length]])}
+      <div class="sec">Placement</div>${segm('lp', [['point', 'POINT'], ['radius', 'RADIUS'], ['area', 'AREA']], o.place, v => {
+        if (v === 'area' && !o.pts) { V.target = { id: o.id }; T.setTool('lmarea'); return; }
+        H.commit(() => { o.place = v; });
+      })}`;
+    if (o.place === 'radius') h += `<label class="fld">Radius in tiles<input type="number" min="1" max="30" value="${o.rad}" ${B('lr', v => { o.rad = Math.max(1, Math.min(30, v | 0)); })}></label>`;
+    if (o.place === 'area') h += `<div class="btns"><button class="btn" ${A('redA', () => { V.target = { id: o.id }; T.setTool('lmarea'); })}>REDRAW AREA</button></div>`;
+    h += `<label class="fld">Notes<textarea ${B('lno', v => { o.notes = v; })}>${esc(o.notes || '')}</textarea></label>`;
+    if (o.cat === 'animal') {
+      h += `<div class="sec">Behaviour by season</div><div class="chips">${[['all', 'ALL']].concat(SEASONS.map(s => [s, SEASON_LABEL[s].toUpperCase()])).map(([k, l]) => `<button class="chip" aria-pressed="${V.season === k}" ${A('ssn:' + k, () => { V.season = k; refresh(); requestDraw(); })}>${l}</button>`).join('')}</div>
+        <div class="help">The icon sits on the den. Pick one season to edit its range’s points on the map.</div>
+        ${SEASONS.map(s => { const rg = o.seasons[s]; const n = rg.pts ? polyTiles(rg.pts).length : 0; return `<div class="season"><span class="nm" style="color:${SEASON_COL[s]}">${SEASON_LABEL[s].toUpperCase()}</span><input class="in" placeholder="Behaviour" value="${esc(rg.beh)}" ${B('beh:' + s, v => { rg.beh = v; })}><div class="ac">${rg.pts ? n + ' tiles' : 'No range'}<button class="mini" ${A('dr:' + s, () => { V.target = { id: o.id, season: s }; T.setTool('range'); })}>${rg.pts ? 'REDRAW' : 'DRAW RANGE'}</button>${rg.pts ? `<button class="mini" ${A('cr:' + s, () => H.commit(() => { rg.pts = null; }))}>CLEAR</button>` : ''}</div></div>`; }).join('')}`;
+    }
+    if (o.cat === 'fish') {
+      const tog = (arr, v) => { const i = arr.indexOf(v); if (i < 0) arr.push(v); else arr.splice(i, 1); };
+      const chipset = (key, items, arr, labelOf) => `<div class="chips">${items.map(v => `<button class="chip" aria-pressed="${arr.includes(v)}" ${A(key + ':' + v, () => H.commit(() => tog(arr, v)))}>${esc((labelOf ? labelOf(v) : v).toUpperCase())}</button>`).join('')}</div>`;
+      h += `<div class="sec">Spawns in seasons</div>${chipset('fs', SEASONS, o.fish.seasons, s => SEASON_LABEL[s])}
+        <div class="sec">Time of day</div>${chipset('ft', S.lists.times, o.fish.times)}
+        <div class="sec">Weather</div>${chipset('fw', S.lists.weather, o.fish.weather)}
+        <div class="btns"><button class="btn dash" ${A('el', () => listsDialog('times'))}>EDIT TIME &amp; WEATHER LISTS</button></div>`;
+    }
+    if (o.cat === 'civ') h += `<label class="fld">Era<select ${B('le', v => { o.era = v; })}><option value="">—</option>${S.lists.eras.map(e => `<option${e === o.era ? ' selected' : ''}>${esc(e)}</option>`).join('')}</select></label><div class="btns"><button class="btn dash" ${A('ee', () => listsDialog('eras'))}>EDIT ERAS</button></div>`;
+    h += `<div class="sec">Custom fields</div>${o.custom.map((cf, i) => `<div class="cust"><input placeholder="Field" value="${esc(cf.k)}" aria-label="Field name" ${B('ck' + i, v => { cf.k = v; })}><input placeholder="Value" value="${esc(cf.v)}" aria-label="Field value" ${B('cv' + i, v => { cf.v = v; })}><button class="x" aria-label="Remove field" ${A('cx' + i, () => H.commit(() => o.custom.splice(i, 1)))}>×</button></div>`).join('')}
+      <button class="btn dash" ${A('cadd', () => H.commit(() => o.custom.push({ k: '', v: '' })))}>+ ADD FIELD</button>
+      <div class="btns"><button class="btn" ${A('openl', () => openList(o.cat, o.id))}>OPEN IN ${esc(CAT_PLURAL[o.cat].toUpperCase())} LIST</button><button class="btn" ${A('ctr', () => T.panTo(G.center(o.t.c, o.t.r), 1.5))}>CENTER ON MAP</button><button class="btn dng" ${A('del', T.deleteSel)}>DELETE</button></div>`;
+    return h;
+  }
+
+  /* ---------- landmark list ---------- */
+  function openList(cat, hi) { listState.open = true; listState.cat = cat || 'all'; listState.hi = hi || null; listState.sub = ''; renderList(true); }
+  function closeList() { listState.open = false; $('list').classList.remove('open'); }
+  function renderList(scroll) {
+    const el = $('list'); el.classList.add('open'); D.ensure();
+    const ls = listState; const q = ls.q.toLowerCase();
+    const rows = S.landmarks.filter(o => (ls.cat === 'all' || o.cat === ls.cat) && (!ls.sub || o.sub === ls.sub) && (!ls.bio || D.biomesAt(o.t).includes(ls.bio) || (ls.bio === '?' && !D.biomesAt(o.t).length))
+      && (!q || [o.name, o.sub, o.notes, o.id, o.era, gxs(o.t), ...o.custom.map(c => c.k + ' ' + c.v)].join(' ').toLowerCase().includes(q)));
+    const subs = ls.cat === 'all' ? [] : (S.lists.subtypes[ls.cat] || []);
+    const keepFocus = document.activeElement && document.activeElement.id === 'lq';
+    el.innerHTML = `<div class="hd"><div style="display:flex;align-items:center;gap:8px"><div class="ttl" style="flex:1">Landmarks</div><button class="x" id="lclose" aria-label="Close list" style="width:36px">×</button></div>
+      <div class="tabs">${[['all', 'All']].concat(CATS.map(c => [c, CAT_PLURAL[c]])).map(([k, l]) => `<button class="chip" data-cat="${k}" aria-pressed="${ls.cat === k}">${esc(l.toUpperCase())} ${k === 'all' ? S.landmarks.length : S.landmarks.filter(o => o.cat === k).length}</button>`).join('')}</div>
+      <input class="in" id="lq" placeholder="Search name, notes, ID, X,Y…" value="${esc(ls.q)}" aria-label="Search landmarks">
+      <div class="row">${subs.length ? `<label class="fld">Subtype<select id="lsub"><option value="">All</option>${subs.map(s => `<option${s === ls.sub ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></label>` : ''}<label class="fld">Biome<select id="lbio"><option value="">All</option>${S.biomes.map(b => `<option value="${b.id}"${b.id === ls.bio ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}<option value="?"${ls.bio === '?' ? ' selected' : ''}>Unknown</option></select></label></div></div>
+      <div class="body">${rows.length ? `<table><thead><tr><th></th><th>Name</th><th>Subtype</th><th>Biome</th><th style="text-align:right">X,Y</th></tr></thead><tbody>${rows.map(o => `<tr class="it${(V.sel && V.sel.id === o.id) || ls.hi === o.id ? ' on' : ''}" data-id="${o.id}" tabindex="0"><td>${badgeSVG(o.cat, 22)}</td><td>${esc(o.name)}<div class="mono" style="color:var(--mu);font-size:11px">${o.id}</div></td><td>${esc(o.sub)}</td><td>${esc(D.biomeNames(o.t))}</td><td class="n">${gxs(o.t)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No landmarks match. Clear the search or pick another tab.</div>'}</div>`;
+    $('lclose').onclick = closeList;
+    el.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { ls.cat = b.dataset.cat; ls.sub = ''; renderList(); });
+    const lq = $('lq'); lq.oninput = () => { ls.q = lq.value; renderList(); };
+    if (keepFocus) { lq.focus(); lq.setSelectionRange(lq.value.length, lq.value.length); }
+    const lsub = $('lsub'); if (lsub) lsub.onchange = () => { ls.sub = lsub.value; renderList(); };
+    $('lbio').onchange = () => { ls.bio = $('lbio').value; renderList(); };
+    el.querySelectorAll('tr.it').forEach(tr => {
+      const go = () => { const o = S.landmarks.find(l => l.id === tr.dataset.id); if (!o) return; ls.hi = o.id; V.sel = { type: 'landmark', id: o.id }; T.panTo(G.center(o.t.c, o.t.r), 2); refresh(); };
+      tr.onclick = go; tr.onkeydown = e => { if (e.key === 'Enter') go(); };
+    });
+    if (scroll && ls.hi) { const tr = el.querySelector(`tr[data-id="${ls.hi}"]`); if (tr) tr.scrollIntoView({ block: 'center' }); }
+  }
+
+  /* ---------- tooltip, status, toast ---------- */
+  function tip() {
+    const el = $('tip'); const h = V.hover;
+    if (!h || V.drag) { el.style.display = 'none'; return; }
+    const lm = V.hoverLm && S.landmarks.find(l => l.id === V.hoverLm);
+    let html = '';
+    if (lm) html = `<div class="b" style="color:${CAT_COL[lm.cat]}">${esc(lm.name)}</div>${esc(CAT_LABEL[lm.cat])} · ${esc(lm.sub)}<br>`;
+    const ws = D.waterAt(h).map(id => (S.water.find(w => w.id === id) || {}).name).filter(Boolean);
+    html += `HEX ${gxs(h)} · ${esc(D.biomeNames(h))}${ws.length ? ' · ' + esc(ws.join(', ')) : ''}`;
+    if (V.cursor && V.cursor.kind) html += `<br><span style="color:#C792EA">SNAP · ${esc(V.cursor.kind.toUpperCase())}</span>`;
+    el.innerHTML = html; el.style.display = 'block';
+    const st = $('stage').getBoundingClientRect(); let x = V.mouse.x + 16, y = V.mouse.y + 16;
+    if (x + el.offsetWidth > st.width - 8) x = V.mouse.x - el.offsetWidth - 12; if (y + el.offsetHeight > st.height - 8) y = V.mouse.y - el.offsetHeight - 12;
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+  }
+  function status() {
+    const z = Math.round(V.cam.z * 100); $('zoomlbl').textContent = z + '%';
+    const h = V.hover;
+    $('status').innerHTML = `<span><b>${h ? 'HEX ' + gxs(h) : 'HEX —'}</b></span><span>${h ? esc(D.biomeNames(h).toUpperCase()) : ''}</span><span>ZOOM ${z}%</span><span>LABELS: ${LAY.coords ? (V.cam.z >= 3 ? 'ALL' : 'ON HOVER (ALL AT 300%)') : 'OFF'}</span><span>${(S.cols * S.rows).toLocaleString()} TILES · 0,0 = COL ${S.origin.c} ROW ${S.origin.r}</span><span>${lastSaved ? 'AUTOSAVED ' + lastSaved.toTimeString().slice(0, 5) : 'NOT AUTOSAVED'}</span>`;
+  }
+  function toast(msg) { const el = $('toast'); el.textContent = msg; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => { el.style.display = 'none'; }, 3800); }
+
+  /* ---------- modal + menus ---------- */
+  function openModal(title, body, foot) { $('mTitle').textContent = title; $('mBody').innerHTML = body; $('mFoot').innerHTML = foot || ''; $('modal').classList.add('open'); }
+  function closeModal() { $('modal').classList.remove('open'); }
+  const modalOpen = () => $('modal').classList.contains('open');
+  function confirmDlg(title, msg, okLabel, onOk) {
+    openModal(title, `<div class="help" style="font-size:14px">${msg}</div>`, `<button class="btn" id="cNo">CANCEL</button><button class="btn pri" id="cOk">${esc(okLabel)}</button>`);
+    $('cNo').onclick = closeModal; $('cOk').onclick = () => { closeModal(); onOk(); };
+  }
+  function menu(id, anchor, items) {
+    const m = $(id); m.innerHTML = items.map((it, i) => it === '-' ? '<hr>' : `<button data-i="${i}">${esc(it[0])}</button>`).join('');
+    const r = anchor.getBoundingClientRect(); m.style.top = (r.bottom + 4) + 'px'; m.style.left = Math.max(8, Math.min(window.innerWidth - 250, r.right - 240)) + 'px';
+    m.classList.add('open');
+    m.querySelectorAll('button').forEach(b => b.onclick = () => { m.classList.remove('open'); items[+b.dataset.i][1](); });
+    setTimeout(() => { const off = e => { if (!m.contains(e.target)) { m.classList.remove('open'); document.removeEventListener('pointerdown', off); } }; document.addEventListener('pointerdown', off); });
+  }
+
+  /* ---------- grid & origin dialog ---------- */
+  function gridDialog() {
+    openModal('GRID & ORIGIN', `<div class="cols2"><div style="display:flex;flex-direction:column;gap:12px">
+      <div class="sec">Grid size</div>
+      <div class="row"><label class="fld">Columns<input class="in" type="number" id="gC" min="4" max="400" value="${S.cols}"></label><label class="fld">Rows<input class="in" type="number" id="gR" min="4" max="400" value="${S.rows}"></label></div>
+      <div class="help">Changing these adds or removes tiles on the right and bottom edges.</div>
+      <div class="sec">Add tiles to one side</div>
+      <div class="row"><label class="fld">Add<input class="in" type="number" id="gN" min="1" max="200" value="10"></label><label class="fld">Side<select class="in" id="gS"><option>Right</option><option>Left</option><option>Bottom</option><option>Top</option></select></label><button class="btn" id="gAdd">ADD</button></div>
+      <div class="help">Rows added to the top go in pairs, so 0,0 stays on an even row and the numbers keep matching Godot.</div>
+      <div class="sec">Godot TileSet</div>
+      <table class="t"><tr><td>Tile shape</td><td>Hexagon</td></tr><tr><td>Tile layout</td><td>Stacked</td></tr><tr><td>Tile offset axis</td><td>Horizontal (point on top)</td></tr></table>
+      <div class="sec">Export tile sizes</div><table class="t"><tr><th>Width</th><th>Height</th></tr><tr><td>32 px</td><td>37 px</td></tr><tr><td>64 px</td><td>74 px</td></tr><tr><td>128 px</td><td>148 px</td></tr></table>
+      </div><div style="display:flex;flex-direction:column;gap:12px">
+      <div class="sec">Origin (0,0)</div>
+      <div class="help">Tiles left of or above 0,0 get negative numbers, the same as Godot. 0,0 must be on an even grid row.</div>
+      <div class="row"><label class="fld">Grid column<input class="in" type="number" id="oC" min="0" value="${S.origin.c}"></label><label class="fld">Grid row (even)<input class="in" type="number" id="oR" min="0" step="2" value="${S.origin.r}"></label></div>
+      <div id="oMsg"></div>
+      <div class="btns"><button class="btn" id="oPick">PICK ON MAP</button><button class="btn pri" id="oSet">SET ORIGIN</button></div>
+      <table class="t"><tr><td>X range</td><td class="mono">${-S.origin.c} … ${S.cols - 1 - S.origin.c}</td></tr><tr><td>Y range</td><td class="mono">${-S.origin.r} … ${S.rows - 1 - S.origin.r}</td></tr></table>
+      </div></div>`, `<button class="btn pri" id="gDone">DONE</button>`);
+    $('gDone').onclick = closeModal;
+    const applySize = () => { const c = Math.max(4, Math.min(400, $('gC').value | 0)), r = Math.max(4, Math.min(400, $('gR').value | 0)); if (c === S.cols && r === S.rows) return; H.commit(() => { S.cols = c; S.rows = r; if (S.origin.c >= c) S.origin.c = c - 1; if (S.origin.r >= r) S.origin.r = (r - 1) & ~1; }); gridDialog(); };
+    $('gC').onchange = applySize; $('gR').onchange = applySize;
+    $('gAdd').onclick = () => {
+      let n = Math.max(1, Math.min(200, $('gN').value | 0)); const side = $('gS').value;
+      if (side === 'Top' && n % 2) { n += 1; toast('Added ' + n + ' rows: rows on top are added in pairs.'); }
+      H.commit(() => {
+        if (side === 'Right') S.cols += n; else if (side === 'Bottom') S.rows += n;
+        else { const dc = side === 'Left' ? n : 0, dr = side === 'Top' ? n : 0; shiftAll(dc, dr); if (dc) S.cols += n; if (dr) S.rows += n; }
+      });
+      V.cam.x += side === 'Left' ? n * G.TW : 0; V.cam.y += side === 'Top' ? n * G.RS : 0;
+      gridDialog();
+    };
+    const setO = (c, r) => {
+      if (r % 2) { $('oMsg').innerHTML = `<div class="err">Row ${r} is odd. Pick an even row so the row offsets match Godot (rows ${r - 1} or ${r + 1}).</div>`; return false; }
+      if (c < 0 || r < 0 || c >= S.cols || r >= S.rows) { $('oMsg').innerHTML = '<div class="err">That tile is outside the grid.</div>'; return false; }
+      H.commit(() => { S.origin = { c, r }; }); gridDialog(); return true;
+    };
+    $('oSet').onclick = () => setO($('oC').value | 0, $('oR').value | 0);
+    $('oPick').onclick = () => { closeModal(); toast('Click a tile on an even row to make it 0,0.'); const pick = t => { if (t.r % 2) { toast('That row is odd. Pick a tile one row up or down.'); V.pick = pick; return; } if (D.inGrid(t.c, t.r)) { H.commit(() => { S.origin = { c: t.c, r: t.r }; }); toast('0,0 is now grid column ' + t.c + ', row ' + t.r + '.'); } }; V.pick = pick; };
+  }
+  function shiftAll(dc, dr) {
+    const dx = dc * G.TW, dy = dr * G.RS; const mv = p => { p.x += dx; p.y += dy; };
+    if (S.boundary) S.boundary.forEach(mv);
+    S.biomes.forEach(b => b.pts.forEach(mv));
+    S.water.forEach(w => { (w.pts || []).forEach(mv); (w.cl || []).forEach(mv); });
+    S.depthPts.forEach(mv);
+    S.landmarks.forEach(o => { o.t.c += dc; o.t.r += dr; if (o.pts) o.pts.forEach(mv); SEASONS.forEach(s => { if (o.seasons[s].pts) o.seasons[s].pts.forEach(mv); }); });
+    S.origin.c += dc; S.origin.r += dr;
+  }
+
+  /* ---------- lists & depth steps dialog ---------- */
+  function listsDialog(tab) {
+    const tabs = [['times', 'Times of day'], ['weather', 'Weather'], ['eras', 'Eras'], ['subtypes', 'Subtypes'], ['steps', 'Depth steps']];
+    let cat = listsDialog.cat || 'animal';
+    const render = () => {
+      let body = `<div class="tabs2">${tabs.map(([k, l]) => `<button class="chip" data-tab="${k}" aria-pressed="${k === tab}">${esc(l.toUpperCase())}</button>`).join('')}</div>`;
+      if (tab === 'steps') {
+        body += `<div class="help">Water is shaded in steps. Say what each step means in the game.</div><div class="ledit steps2" id="led">${S.depthSteps.map((s, i) => `<div><span class="mono" style="align-self:center;text-align:center">${i + 1}</span><input type="text" value="${esc(s.label)}" data-i="${i}" aria-label="Step ${i + 1} meaning"><input type="color" value="${esc(s.color)}" data-c="${i}" aria-label="Step ${i + 1} colour"><button class="x" data-del="${i}" aria-label="Remove step">×</button></div>`).join('')}</div><button class="btn dash" id="ladd">+ ADD STEP</button>`;
+      } else {
+        let arr = tab === 'subtypes' ? S.lists.subtypes[cat] : S.lists[tab];
+        if (tab === 'subtypes') body += `<div class="chips">${CATS.map(c => `<button class="chip" data-sc="${c}" aria-pressed="${c === cat}">${esc(CAT_LABEL[c].toUpperCase())}</button>`).join('')}</div>`;
+        body += `<div class="help">${tab === 'eras' ? 'Oldest first. Ruins pick their era from this list.' : 'Renaming an item also renames it on every landmark that uses it.'}</div><div class="ledit" id="led">${arr.map((v, i) => `<div><input type="text" value="${esc(v)}" data-i="${i}" aria-label="Item ${i + 1}"><button class="x" data-up="${i}" aria-label="Move up">↑</button><button class="x" data-dn="${i}" aria-label="Move down">↓</button><button class="x" data-del="${i}" aria-label="Remove">×</button></div>`).join('')}</div><button class="btn dash" id="ladd">+ ADD</button>`;
+      }
+      openModal('LISTS & DEPTH STEPS', body, `<button class="btn pri" id="lDone">DONE</button>`);
+      $('lDone').onclick = () => { closeModal(); refresh(); };
+      document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
+      document.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { cat = listsDialog.cat = b.dataset.sc; render(); });
+      const led = $('led');
+      if (tab === 'steps') {
+        led.querySelectorAll('[data-i]').forEach(inp => inp.onchange = () => H.commit(() => { S.depthSteps[+inp.dataset.i].label = inp.value; }));
+        led.querySelectorAll('[data-c]').forEach(inp => inp.onchange = () => H.commit(() => { S.depthSteps[+inp.dataset.c].color = inp.value; }));
+        led.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (S.depthSteps.length <= 1) return; H.commit(() => { const i = +b.dataset.del; S.depthSteps.splice(i, 1); const n = S.depthSteps.length; S.depthPts.forEach(d => { if (d.step > i + 1) d.step--; d.step = Math.min(d.step, n); }); S.water.forEach(w => { if (w.defStep > i + 1) w.defStep--; w.defStep = Math.min(w.defStep || 1, n); }); }); render(); });
+        $('ladd').onclick = () => { H.commit(() => S.depthSteps.push({ label: 'Step ' + (S.depthSteps.length + 1), color: '#082448' })); render(); };
+        return;
+      }
+      const get = () => tab === 'subtypes' ? S.lists.subtypes[cat] : S.lists[tab];
+      const rename = (oldV, newV) => S.landmarks.forEach(o => {
+        if (tab === 'times') o.fish.times = o.fish.times.map(x => x === oldV ? newV : x);
+        if (tab === 'weather') o.fish.weather = o.fish.weather.map(x => x === oldV ? newV : x);
+        if (tab === 'eras' && o.era === oldV) o.era = newV;
+        if (tab === 'subtypes' && o.cat === cat && o.sub === oldV) o.sub = newV;
+      });
+      led.querySelectorAll('[data-i]').forEach(inp => inp.onchange = () => { const i = +inp.dataset.i, v = inp.value.trim(); if (!v) return; H.commit(() => { const a = get(); rename(a[i], v); a[i] = v; }); });
+      led.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const i = +b.dataset.up; if (!i) return; H.commit(() => { const a = get(); [a[i - 1], a[i]] = [a[i], a[i - 1]]; }); render(); });
+      led.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { const i = +b.dataset.dn; const a = get(); if (i >= a.length - 1) return; H.commit(() => { [a[i + 1], a[i]] = [a[i], a[i + 1]]; }); render(); });
+      led.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { H.commit(() => get().splice(+b.dataset.del, 1)); render(); });
+      $('ladd').onclick = () => { H.commit(() => { const a = get(); let n = 'New item', k = 2; while (a.includes(n)) n = 'New item ' + k++; a.push(n); }); render(); const ins = $('led').querySelectorAll('input'); if (ins.length) { ins[ins.length - 1].focus(); ins[ins.length - 1].select(); } };
+    };
+    render();
+  }
+
+  function init() {
+    tools(); layers();
+    $('mapname').addEventListener('change', () => H.commit(() => { S.name = $('mapname').value.trim() || 'Map'; }));
+    $('btnUndo').onclick = () => H.doUndo(); $('btnRedo').onclick = () => H.doRedo();
+    $('symC').onclick = () => H.commit(() => { S.symbol = 'circle'; }); $('symH').onclick = () => H.commit(() => { S.symbol = 'hex'; });
+    $('btnList').onclick = () => listState.open ? closeList() : openList('all');
+    $('mClose').onclick = closeModal; $('modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
+    $('snC').onchange = e => { V.snapOpt.corner = e.target.checked; requestDraw(); };
+    $('snM').onchange = e => { V.snapOpt.mid = e.target.checked; requestDraw(); };
+    $('snX').onchange = e => { V.snapOpt.center = e.target.checked; requestDraw(); };
+    $('btnFile').onclick = e => menu('menuFile', e.currentTarget, [
+      ['Save project file (Ctrl+S)', IO.saveProject], ['Open project file…', () => $('fileProject').click()], '-',
+      ['Import changes from Excel…', () => $('fileXlsx').click()], '-',
+      ['Grid & origin…', gridDialog], ['Lists & depth steps…', () => listsDialog('times')], '-',
+      ['New blank map', () => confirmDlg('NEW BLANK MAP', 'This clears the current map. You can still undo it with Ctrl+Z, and the autosave will be replaced.', 'CLEAR MAP', () => { H.commit(() => { const keep = { lists: S.lists, depthSteps: S.depthSteps, symbol: S.symbol }; S = Object.assign(blankMap(), keep); }); V.sel = null; $('samplenote').style.display = 'none'; T.fit(); })],
+      ['Load the sample map', () => confirmDlg('LOAD SAMPLE MAP', 'This replaces the current map with the sample. You can undo it with Ctrl+Z.', 'LOAD SAMPLE', () => { H.begin(); sampleMap(); H.end(); V.sel = null; T.fit(); })]
+    ]);
+    $('btnExport').onclick = e => menu('menuExport', e.currentTarget, [
+      ['Excel workbook (.xlsx)', IO.exportXLSX], ['Godot data (.json)', IO.exportGodot], ['Image (.png)…', IO.pngDialog]
+    ]);
+    $('fileProject').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) IO.loadProject(f); };
+    $('fileXlsx').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) IO.importXLSX(f); };
+    const mq = window.matchMedia('(max-width:900px)'); const ib = $('btnInsp');
+    const setM = () => { ib.style.display = mq.matches ? '' : 'none'; if (!mq.matches) $('insp').classList.remove('hide'); };
+    mq.addEventListener('change', setM); setM(); ib.onclick = () => $('insp').classList.toggle('hide');
+  }
+  return { init, refresh, tools, layers, tip, status, toast, openModal, closeModal, modalOpen, confirmDlg, openList, closeList, gridDialog, listsDialog, badgeSVG };
+})();

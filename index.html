@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hex Map Editor</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* VOICE: a survey instrument from a sci-fi game, calm and precise.
+   IDEA: the in-game map terminal (Xenoblade / NGS) laid over GIS tools.
+   PICTURE: the honeycomb map itself fills the screen.
+   COLOUR and TYPE: deep navy ground, cyan for the instrument, category colours for things; Rajdhani labels, Inter text, JetBrains Mono numbers.
+   LAYOUT: top bar, tool rail, map, inspector; overlays float on the map. */
+:root{color-scheme:dark;--bg:#050C14;--panel:#0A1826;--panel2:#0D1E2F;--bd:#1F3D52;--bd2:#2C7A8A;--cy:#5EE6F0;--cy2:#0F3A47;--tx:#D6EEF5;--mu:#8FB0C0;--gold:#F2C14E;--red:#FF8A7A}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--cy);outline-offset:1px}
+.app{display:grid;grid-template-rows:52px minmax(0,1fr) 30px;height:100vh}
+header>*{flex:none}
+header>.sp{flex:1}
+header{display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--bd);overflow-x:auto;overflow-y:hidden}
+.brand{font:700 17px Rajdhani,sans-serif;letter-spacing:2.5px;color:var(--cy);white-space:nowrap}
+.mapname{background:transparent;border:1px solid transparent;color:var(--tx);font:600 16px Rajdhani,sans-serif;letter-spacing:1px;padding:5px 8px;width:170px}
+.mapname:hover,.mapname:focus{border-color:var(--bd)}
+.sp{flex:1}
+.hb,.pill{background:transparent;border:1px solid var(--bd);color:var(--tx);padding:5px 9px;font:600 12.5px Rajdhani,sans-serif;letter-spacing:1px;white-space:nowrap;min-height:34px}
+.pill{padding:5px 7px;font-size:12px}
+.hb:hover,.pill:hover{border-color:var(--bd2)}
+.hb[disabled]{opacity:.4;cursor:default}
+.hb.pri{background:var(--cy);color:#04202A;border-color:var(--cy)}
+.pill[aria-pressed=true]{background:var(--cy2);color:var(--cy);border-color:var(--bd2)}
+.grp{display:flex;gap:4px}
+.zoom{font:12px "JetBrains Mono",monospace;color:var(--mu);border:1px solid var(--bd);padding:7px 8px;white-space:nowrap}
+.main{display:grid;grid-template-columns:72px minmax(0,1fr) 340px;min-height:0}
+nav.rail{background:var(--panel);border-right:1px solid var(--bd);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;overflow-y:auto}
+.tool{width:60px;height:50px;background:transparent;border:1px solid transparent;color:var(--mu);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:600 10.5px Rajdhani,sans-serif;letter-spacing:1px;flex:none}
+.tool:hover{color:var(--tx);border-color:var(--bd)}
+.tool[aria-pressed=true]{background:var(--cy2);border-color:var(--bd2);color:var(--cy)}
+.tool svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8}
+.stage{position:relative;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+aside.insp{background:var(--panel);border-left:1px solid var(--bd);overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+footer{display:flex;align-items:center;gap:20px;padding:0 14px;background:var(--panel);border-top:1px solid var(--bd);font:11px "JetBrains Mono",monospace;color:var(--mu);white-space:nowrap;overflow:hidden}
+footer b{color:var(--cy);font-weight:400}
+.sec{font:700 12.5px Rajdhani,sans-serif;letter-spacing:2px;color:var(--mu);text-transform:uppercase;margin-top:4px}
+.ttl{font:700 23px/1.1 Rajdhani,sans-serif;letter-spacing:.5px;display:flex;align-items:center;gap:10px}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.kv>div{border:1px solid var(--bd);padding:7px 9px;font:12.5px "JetBrains Mono",monospace;overflow-wrap:anywhere}
+.kv>div>span{display:block;color:var(--mu);font:10px Inter,sans-serif;letter-spacing:1px;text-transform:uppercase;margin-bottom:2px}
+.fld{display:flex;flex-direction:column;gap:5px;font-size:11px;letter-spacing:1px;color:var(--mu);text-transform:uppercase}
+.fld>input,.fld>select,.fld>textarea,.in{background:var(--bg);border:1px solid var(--bd2);color:var(--tx);padding:8px 9px;font:14px Inter,sans-serif;text-transform:none;letter-spacing:0;min-height:38px;width:100%}
+.fld>textarea{min-height:76px;resize:vertical}
+.row{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
+.row>.fld{flex:1}
+.seg{display:flex;border:1px solid var(--bd2)}
+.seg button{flex:1;background:transparent;border:0;color:var(--mu);padding:8px 4px;font:700 13px Rajdhani,sans-serif;letter-spacing:1px;min-height:36px}
+.seg button[aria-pressed=true]{background:var(--cy);color:#04202A}
+.btn{background:transparent;border:1px solid var(--bd);color:var(--tx);padding:8px 12px;font:700 13px Rajdhani,sans-serif;letter-spacing:1px;min-height:38px}
+.btn:hover{border-color:var(--bd2)}
+.btn.pri{background:var(--cy);border-color:var(--cy);color:#04202A}
+.btn.dng{color:var(--red);border-color:#5A2C2C}
+.btn.dash{border-style:dashed;color:var(--cy);border-color:var(--bd2)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.help{color:var(--mu);font-size:12.5px;line-height:1.55}
+.help kbd{font:11px "JetBrains Mono",monospace;border:1px solid var(--bd);padding:0 4px;color:var(--tx)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:transparent;border:1px solid var(--bd);color:var(--mu);padding:5px 9px;font:600 12.5px Rajdhani,sans-serif;letter-spacing:1px;min-height:32px}
+.chip[aria-pressed=true]{background:var(--cy2);color:var(--cy);border-color:var(--bd2)}
+.lst>div{display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--bd);font-size:13px}
+.lst>div>.g{flex:1}
+.mono{font-family:"JetBrains Mono",monospace;font-size:12px}
+.sw{width:14px;height:14px;flex:none;border:1px solid rgba(255,255,255,.2)}
+.catpick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.catpick button{background:transparent;border:1px solid var(--bd);padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:3px;font:600 10.5px Rajdhani,sans-serif;letter-spacing:.5px;color:var(--mu);min-height:56px}
+.catpick button[aria-pressed=true]{border-color:var(--bd2);background:var(--cy2);color:var(--tx)}
+.steps button{display:flex;align-items:center;gap:8px;width:100%;background:transparent;border:1px solid var(--bd);padding:7px 9px;text-align:left;color:var(--tx);font-size:13px;margin-bottom:5px;min-height:38px}
+.steps button[aria-pressed=true]{border-color:var(--cy);background:var(--cy2)}
+.season{display:grid;grid-template-columns:64px minmax(0,1fr);gap:6px 8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd)}
+.season .nm{font:700 13px Rajdhani,sans-serif;letter-spacing:1px}
+.season .ac{grid-column:2;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--mu)}
+.mini{background:transparent;border:1px solid var(--bd);color:var(--cy);padding:3px 8px;font:600 12px Rajdhani,sans-serif;letter-spacing:.5px;min-height:28px}
+.cust{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px;gap:6px;margin-bottom:6px}
+.cust input{background:var(--bg);border:1px solid var(--bd);color:var(--tx);padding:7px 8px;font-size:13px;min-height:36px}
+.x{background:transparent;border:1px solid var(--bd);color:var(--mu);min-height:34px}
+/* overlays */
+.card{position:absolute;background:rgba(10,24,38,.94);border:1px solid var(--bd);padding:10px 12px;font-size:12.5px;display:flex;flex-direction:column;gap:6px}
+.card .sec{margin:0}
+#snapcard{left:12px;top:12px}
+#snapcard label{display:flex;gap:8px;align-items:center;cursor:pointer}
+#tip{position:absolute;pointer-events:none;background:rgba(10,24,38,.95);border:1px solid var(--bd2);padding:6px 9px;font:12px "JetBrains Mono",monospace;white-space:nowrap;display:none;z-index:5}
+#tip .b{font-family:Rajdhani,sans-serif;font-weight:700;letter-spacing:1px;font-size:13px}
+#toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--bd2);padding:10px 14px;font-size:13px;display:none;z-index:6;max-width:80%}
+#samplenote{position:absolute;right:12px;top:12px;font-size:12px;color:var(--mu);background:rgba(10,24,38,.9);border:1px solid var(--bd);padding:6px 10px;display:none}
+/* landmark list drawer */
+#list{position:absolute;left:0;top:0;bottom:0;width:min(440px,100%);background:var(--panel);border-right:1px solid var(--bd2);display:none;flex-direction:column;z-index:4}
+#list.open{display:flex}
+#list .hd{padding:14px;border-bottom:1px solid var(--bd);display:flex;flex-direction:column;gap:10px}
+#list .tabs{display:flex;gap:4px;flex-wrap:wrap}
+#list .body{overflow-y:auto;flex:1}
+#list table{width:100%;border-collapse:collapse;font-size:13px}
+#list th{position:sticky;top:0;background:var(--panel2);text-align:left;font:700 11.5px Rajdhani,sans-serif;letter-spacing:1.5px;color:var(--mu);padding:8px;border-bottom:1px solid var(--bd)}
+#list td{padding:8px;border-bottom:1px solid var(--bd);vertical-align:middle}
+#list tr.it{cursor:pointer}
+#list tr.it:hover td{background:#0F2536}
+#list tr.on td{background:#123446}
+#list td.n{text-align:right;font:12px "JetBrains Mono",monospace;white-space:nowrap}
+.empty{padding:24px 16px;color:var(--mu);font-size:13px}
+/* menus + modal */
+.menu{position:fixed;background:var(--panel);border:1px solid var(--bd2);display:none;flex-direction:column;z-index:20;min-width:230px;padding:4px}
+.menu.open{display:flex}
+.menu button{background:transparent;border:0;text-align:left;padding:9px 12px;color:var(--tx);font-size:13.5px;min-height:38px}
+.menu button:hover{background:var(--cy2)}
+.menu hr{border:0;border-top:1px solid var(--bd);margin:4px 0}
+#modal{position:fixed;inset:0;background:rgba(1,5,10,.7);display:none;align-items:flex-start;justify-content:center;z-index:30;padding:40px 16px;overflow-y:auto}
+#modal.open{display:flex}
+#modal .box{background:var(--panel);border:1px solid var(--bd2);width:min(760px,100%);display:flex;flex-direction:column}
+#modal .mh{display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid var(--bd);font:700 20px Rajdhani,sans-serif;letter-spacing:1.5px}
+#modal .mb{padding:18px;display:flex;flex-direction:column;gap:14px}
+#modal .mf{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--bd)}
+.cols2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.warn{border-left:3px solid var(--gold);padding-left:10px;color:#F2D58A;font-size:13px}
+.err{border-left:3px solid var(--red);padding-left:10px;color:var(--red);font-size:13px}
+table.t{border-collapse:collapse;font-size:13px;width:100%}
+table.t td,table.t th{border-bottom:1px solid var(--bd);padding:6px 4px;text-align:left}
+.tabs2{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--bd);padding-bottom:10px}
+.ledit>div{display:grid;grid-template-columns:minmax(0,1fr) 34px 34px 34px;gap:6px;margin-bottom:6px}
+.ledit.steps2>div{grid-template-columns:44px minmax(0,1fr) 46px 34px}
+.ledit input[type=text]{background:var(--bg);border:1px solid var(--bd);color:var(--tx);padding:7px 8px;min-height:36px;font-size:14px}
+.ledit input[type=color]{width:46px;height:36px;padding:0;border:1px solid var(--bd);background:var(--bg)}
+@media (max-width:900px){.main{grid-template-columns:60px minmax(0,1fr)}aside.insp{position:fixed;right:0;top:52px;bottom:30px;width:min(340px,90vw);z-index:8;box-shadow:-8px 0 24px rgba(0,0,0,.5)}aside.insp.hide{display:none}.cols2{grid-template-columns:minmax(0,1fr)}.tool{width:52px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="brand">SNAKERAT // MAP</div>
+  <input class="mapname" id="mapname" aria-label="Map name">
+  <div class="grp" id="layers" role="group" aria-label="Layers"></div>
+  <div class="sp"></div>
+  <div class="seg" role="group" aria-label="Symbol shape" style="border-color:var(--bd)"><button id="symC" title="Circle symbols">◯</button><button id="symH" title="Hexagon symbols">⬡</button></div>
+  <button class="hb" id="btnList">LANDMARK LIST</button>
+  <div class="zoom" id="zoomlbl">100%</div>
+  <div class="grp"><button class="hb" id="btnUndo" title="Undo (Ctrl+Z)">UNDO</button><button class="hb" id="btnRedo" title="Redo (Ctrl+Shift+Z)">REDO</button></div>
+  <button class="hb" id="btnFile">FILE ▾</button>
+  <button class="hb pri" id="btnExport">EXPORT ▾</button>
+  <button class="hb" id="btnInsp" style="display:none">PANEL</button>
+</header>
+<div class="main">
+  <nav class="rail" id="rail" aria-label="Tools"></nav>
+  <div class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="card" id="snapcard" style="display:none">
+      <div class="sec">Snap to</div>
+      <label><input type="checkbox" id="snC" checked><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4" fill="#050C14" stroke="#5EE6F0" stroke-width="1.5"/></svg>Hex corners</label>
+      <label><input type="checkbox" id="snM" checked><svg width="12" height="12" aria-hidden="true"><rect x="2" y="2" width="8" height="8" fill="#F2C14E"/></svg>Edge midpoints</label>
+      <label><input type="checkbox" id="snX" checked><svg width="12" height="12" aria-hidden="true"><path d="M1 6h10M6 1v10" stroke="#C792EA" stroke-width="2"/></svg>Hex centers</label>
+      <div class="help" style="font-size:11.5px">Hold <kbd>Alt</kbd> to place a free point</div>
+    </div>
+    <div id="samplenote">Sample map · File › New blank map to start fresh</div>
+    <div id="list" aria-label="Landmark list"></div>
+    <div id="tip"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </div>
+  <aside class="insp" id="insp" aria-label="Inspector"></aside>
+</div>
+<footer id="status"></footer>
+</div>
+<div class="menu" id="menuFile"></div>
+<div class="menu" id="menuExport"></div>
+<div id="modal" role="dialog" aria-modal="true"><div class="box"><div class="mh"><span id="mTitle"></span><span class="sp"></span><button class="x" id="mClose" aria-label="Close" style="width:36px">×</button></div><div class="mb" id="mBody"></div><div class="mf" id="mFoot"></div></div></div>
+<input type="file" id="fileProject" accept=".json,application/json" hidden>
+<input type="file" id="fileXlsx" accept=".xlsx" hidden>
+<script src="js/geo.js"></script>
+<script src="js/state.js"></script>
+<script src="js/derived.js"></script>
+<script src="js/render.js"></script>
+<script src="js/tools.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/xlsx.js"></script>
+<script src="js/io.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
