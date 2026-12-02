@@ -68,13 +68,14 @@ const D = {
     this.ver++;
     this.dirty = false;
   },
-  biomesAt(t) { this.ensure(); if (!this.inGrid(t.c, t.r)) return []; return this.bio[this.idx(t.c, t.r)] || []; },
-  waterAt(t) { this.ensure(); if (!this.inGrid(t.c, t.r)) return []; return this.wat[this.idx(t.c, t.r)] || []; },
-  biomeNames(t) { const ids = this.biomesAt(t); if (!ids.length) return 'Unknown'; return ids.map(id => (S.biomes.find(b => b.id === id) || {}).name || id).join(' + '); },
+  biomesAt(t) { this.ensure(); if (!t || !this.inGrid(t.c, t.r)) return []; return this.bio[this.idx(t.c, t.r)] || []; },
+  waterAt(t) { this.ensure(); if (!t || !this.inGrid(t.c, t.r)) return []; return this.wat[this.idx(t.c, t.r)] || []; },
+  biomeNames(t) { if (!t) return '—'; const ids = this.biomesAt(t); if (!ids.length) return 'Unknown'; return ids.map(id => (S.biomes.find(b => b.id === id) || {}).name || id).join(' + '); },
   zoneName(key) { if (S.zoneNames[key]) return S.zoneNames[key]; return key.split('+').map(id => (S.biomes.find(b => b.id === id) || {}).name || id).join(' / '); }
 };
 /* Tiles a landmark covers (whole tiles only). */
 function lmTiles(o) {
+  if (!o.t) return [];
   if (o.place === 'radius') return G.radius(o.t, Math.max(0, o.rad | 0)).filter(t => t.c >= 0 && t.r >= 0 && t.c < S.cols && t.r < S.rows);
   if (o.place === 'area' && o.pts && o.pts.length >= 3) return polyTiles(o.pts);
   return [{ c: o.t.c, r: o.t.r }];
@@ -86,5 +87,5 @@ function polyTiles(pts) {
   for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (G.pip(G.center(c, r), pts)) out.push({ c, r });
   return out;
 }
-const gx = t => ({ x: t.c - S.origin.c, y: t.r - S.origin.r });
-const gxs = t => { const g = gx(t); return g.x + ',' + g.y; };
+const gx = t => t ? { x: t.c - S.origin.c, y: t.r - S.origin.r } : { x: '', y: '' };
+const gxs = t => { if (!t) return '—'; const g = gx(t); return g.x + ',' + g.y; };

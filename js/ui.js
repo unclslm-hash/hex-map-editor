@@ -45,7 +45,10 @@ const TOOL_HELP = {
 
 const UI = (() => {
   let binds = {}, acts = {}, toastT = 0;
-  const listState = { open: false, cat: 'all', q: '', sub: '', bio: '', hi: null };
+  const listState = { open: false, cat: 'all', q: '', sub: '', bio: '', st: '', hi: null, newCat: 'tower' };
+  const statusDot = o => o.t
+    ? `<svg width="14" height="14" viewBox="0 0 14 14" role="img" aria-label="On the map" style="flex:none"><title>On the map</title><circle cx="7" cy="7" r="5" fill="#5EE6F0"/></svg>`
+    : `<svg width="14" height="14" viewBox="0 0 14 14" role="img" aria-label="Not placed yet" style="flex:none"><title>Not placed yet</title><circle cx="7" cy="7" r="5" fill="none" stroke="#F2C14E" stroke-width="1.6" stroke-dasharray="2.4 1.8"/></svg>`;
 
   function wire(root) {
     root.querySelectorAll('[data-b]').forEach(el => {
@@ -111,7 +114,7 @@ const UI = (() => {
     let unk = 0; for (let i = 0; i < D.inB.length; i++) if (D.inB[i] && !D.bio[i] && !D.wat[i]) unk++;
     const counts = CATS.map(c => [CAT_PLURAL[c], S.landmarks.filter(l => l.cat === c).length]);
     return `<div class="sec">Map</div><div class="ttl">${esc(S.name)}</div>` +
-      kvs([['Grid', S.cols + ' × ' + S.rows], ['Tiles', (S.cols * S.rows).toLocaleString()], ['0,0 at', 'col ' + S.origin.c + ', row ' + S.origin.r], ['Unknown tiles', unk.toLocaleString()], ['Biomes', S.biomes.length], ['Transition zones', D.zones.length], ['Water features', S.water.length], ['Landmarks', S.landmarks.length]]) +
+      kvs([['Grid', S.cols + ' × ' + S.rows], ['Tiles', (S.cols * S.rows).toLocaleString()], ['0,0 at', 'col ' + S.origin.c + ', row ' + S.origin.r], ['Unknown tiles', unk.toLocaleString()], ['Biomes', S.biomes.length], ['Transition zones', D.zones.length], ['Water features', S.water.length], ['Landmarks', S.landmarks.length + (S.landmarks.some(o => !o.t) ? ' (' + S.landmarks.filter(o => !o.t).length + ' not placed)' : '')]]) +
       `<div class="lst">${counts.map(([k, n], i) => `<div>${badgeSVG(CATS[i], 20)}<span class="g">${esc(k)}</span><span class="mono">${n}</span></div>`).join('')}</div>` +
       `<div class="btns"><button class="btn" ${A('ol', () => openList('all'))}>LANDMARK LIST</button><button class="btn" ${A('og', gridDialog)}>GRID &amp; ORIGIN</button><button class="btn" ${A('olists', () => listsDialog('times'))}>LISTS &amp; STEPS</button><button class="btn" ${A('fit', () => T.fit())}>FIT MAP (0)</button></div>` +
       (D.zones.length ? `<div class="sec">Transition zones</div>${zoneRows(D.zones)}` : '') +
@@ -191,16 +194,17 @@ const UI = (() => {
   function lmBlock(o) {
     const tiles = lmTiles(o); const subs = S.lists.subtypes[o.cat] || [];
     let h = `<div class="sec">Selected · ${esc(CAT_LABEL[o.cat])}</div><div class="ttl">${badgeSVG(o.cat, 34)}${esc(o.name)}</div>
+      ${!o.t ? `<div class="warn" style="display:flex;flex-direction:column;gap:8px"><span>${V.pick ? 'Click a tile on the map to place it. <kbd>Esc</kbd> cancels.' : 'Not on the map yet. It’s saved in the list and exports with no X,Y.'}</span>${V.pick ? '' : `<button class="btn pri" ${A('place', () => T.placeLandmark(o))}>PLACE ON MAP</button>`}</div>` : ''}
       <label class="fld">Name<input value="${esc(o.name)}" ${B('ln', v => { o.name = v.trim() || o.name; })}></label>
       <div class="row"><label class="fld">Category<select ${B('lc', v => { o.cat = v; o.sub = (S.lists.subtypes[v] || [])[0] || ''; })}>${CATS.map(c => `<option value="${c}"${c === o.cat ? ' selected' : ''}>${esc(CAT_LABEL[c])}</option>`).join('')}</select></label>
       <label class="fld">Subtype<select ${B('ls', v => { o.sub = v; })}>${(subs.includes(o.sub) || !o.sub ? subs : [o.sub, ...subs]).map(x => `<option${x === o.sub ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label></div>
-      ${kvs([['ID', o.id], [o.cat === 'animal' ? 'Den tile (X,Y)' : 'Icon tile (X,Y)', gxs(o.t)], ['Biome', D.biomeNames(o.t)], ['Tiles covered', tiles.length]])}
+      ${kvs([['ID', o.id], [o.cat === 'animal' ? 'Den tile (X,Y)' : 'Icon tile (X,Y)', o.t ? gxs(o.t) : 'Not placed'], ['Biome', D.biomeNames(o.t)], ['Tiles covered', tiles.length]])}
       <div class="sec">Placement</div>${segm('lp', [['point', 'POINT'], ['radius', 'RADIUS'], ['area', 'AREA']], o.place, v => {
-        if (v === 'area' && !o.pts) { V.target = { id: o.id }; T.setTool('lmarea'); return; }
+        if (v === 'area' && !o.pts && o.t) { V.target = { id: o.id }; T.setTool('lmarea'); return; }
         H.commit(() => { o.place = v; });
       })}`;
     if (o.place === 'radius') h += `<label class="fld">Radius in tiles<input type="number" min="1" max="30" value="${o.rad}" ${B('lr', v => { o.rad = Math.max(1, Math.min(30, v | 0)); })}></label>`;
-    if (o.place === 'area') h += `<div class="btns"><button class="btn" ${A('redA', () => { V.target = { id: o.id }; T.setTool('lmarea'); })}>REDRAW AREA</button></div>`;
+    if (o.place === 'area' && o.t) h += `<div class="btns"><button class="btn" ${A('redA', () => { V.target = { id: o.id }; T.setTool('lmarea'); })}>REDRAW AREA</button></div>`;
     if (o.place === 'area' || (o.cat === 'animal' && V.season !== 'all' && o.seasons[V.season].pts)) h += ptEdit(false);
     h += `<label class="fld">Notes<textarea ${B('lno', v => { o.notes = v; })}>${esc(o.notes || '')}</textarea></label>`;
     if (o.cat === 'animal') {
@@ -225,7 +229,7 @@ const UI = (() => {
     if (o.cat === 'civ' || o.cat === 'arch') h += `<label class="fld">Era<select ${B('le', v => { o.era = v; })}><option value="">—</option>${S.lists.eras.map(e => `<option${e === o.era ? ' selected' : ''}>${esc(e)}</option>`).join('')}</select></label><div class="btns"><button class="btn dash" ${A('ee', () => listsDialog('eras'))}>EDIT ERAS</button></div>`;
     h += `<div class="sec">Custom fields</div>${o.custom.map((cf, i) => `<div class="cust"><input placeholder="Field" value="${esc(cf.k)}" aria-label="Field name" ${B('ck' + i, v => { cf.k = v; })}><input placeholder="Value" value="${esc(cf.v)}" aria-label="Field value" ${B('cv' + i, v => { cf.v = v; })}><button class="x" aria-label="Remove field" ${A('cx' + i, () => H.commit(() => o.custom.splice(i, 1)))}>×</button></div>`).join('')}
       <button class="btn dash" ${A('cadd', () => H.commit(() => o.custom.push({ k: '', v: '' })))}>+ ADD FIELD</button>
-      <div class="btns"><button class="btn" ${A('openl', () => openList(o.cat, o.id))}>OPEN IN ${esc(CAT_PLURAL[o.cat].toUpperCase())} LIST</button><button class="btn" ${A('ctr', () => T.panTo(G.center(o.t.c, o.t.r), 1.5))}>CENTER ON MAP</button><button class="btn dng" ${A('del', T.deleteSel)}>DELETE</button></div>`;
+      <div class="btns"><button class="btn" ${A('openl', () => openList(o.cat, o.id))}>OPEN IN ${esc(CAT_PLURAL[o.cat].toUpperCase())} LIST</button>${o.t ? `<button class="btn" ${A('ctr', () => T.panTo(G.center(o.t.c, o.t.r), 1.5))}>CENTER ON MAP</button><button class="btn" ${A('unpl', () => H.commit(() => { o.t = null; o.pts = null; if (o.place === 'area') o.place = 'point'; }))}>REMOVE FROM MAP</button>` : ''}<button class="btn dng" ${A('del', T.deleteSel)}>DELETE</button></div>`;
     return h;
   }
 
@@ -235,25 +239,39 @@ const UI = (() => {
   function renderList(scroll) {
     const el = $('list'); el.classList.add('open'); D.ensure();
     const ls = listState; const q = ls.q.toLowerCase();
-    const rows = S.landmarks.filter(o => (ls.cat === 'all' || o.cat === ls.cat) && (!ls.sub || o.sub === ls.sub) && (!ls.bio || D.biomesAt(o.t).includes(ls.bio) || (ls.bio === '?' && !D.biomesAt(o.t).length))
+    const rows = S.landmarks.filter(o => (ls.cat === 'all' || o.cat === ls.cat) && (!ls.sub || o.sub === ls.sub) && (!ls.st || (ls.st === 'on') === !!o.t) && (!ls.bio || D.biomesAt(o.t).includes(ls.bio) || (ls.bio === '?' && !D.biomesAt(o.t).length))
       && (!q || [o.name, o.sub, o.notes, o.id, o.era, gxs(o.t), ...o.custom.map(c => c.k + ' ' + c.v)].join(' ').toLowerCase().includes(q)));
     const subs = ls.cat === 'all' ? [] : (S.lists.subtypes[ls.cat] || []);
     const keepFocus = document.activeElement && document.activeElement.id === 'lq';
+    const oldBody = el.querySelector('.body'); const keepScroll = oldBody ? oldBody.scrollTop : 0;
     el.innerHTML = `<div class="hd"><div style="display:flex;align-items:center;gap:8px"><div class="ttl" style="flex:1">Landmarks</div><button class="x" id="lclose" aria-label="Close list" style="width:36px">×</button></div>
       <div class="tabs">${[['all', 'All']].concat(CATS.map(c => [c, CAT_PLURAL[c]])).map(([k, l]) => `<button class="chip" data-cat="${k}" aria-pressed="${ls.cat === k}">${esc(l.toUpperCase())} ${k === 'all' ? S.landmarks.length : S.landmarks.filter(o => o.cat === k).length}</button>`).join('')}</div>
       <input class="in" id="lq" placeholder="Search name, notes, ID, X,Y…" value="${esc(ls.q)}" aria-label="Search landmarks">
-      <div class="row">${subs.length ? `<label class="fld">Subtype<select id="lsub"><option value="">All</option>${subs.map(s => `<option${s === ls.sub ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></label>` : ''}<label class="fld">Biome<select id="lbio"><option value="">All</option>${S.biomes.map(b => `<option value="${b.id}"${b.id === ls.bio ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}<option value="?"${ls.bio === '?' ? ' selected' : ''}>Unknown</option></select></label></div></div>
-      <div class="body">${rows.length ? `<table><thead><tr><th></th><th>Name</th><th>Subtype</th><th>Biome</th><th style="text-align:right">X,Y</th></tr></thead><tbody>${rows.map(o => `<tr class="it${(V.sel && V.sel.id === o.id) || ls.hi === o.id ? ' on' : ''}" data-id="${o.id}" tabindex="0"><td>${badgeSVG(o.cat, 22)}</td><td>${esc(o.name)}<div class="mono" style="color:var(--mu);font-size:11px">${o.id}</div></td><td>${esc(o.sub)}</td><td>${esc(D.biomeNames(o.t))}</td><td class="n">${gxs(o.t)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No landmarks match. Clear the search or pick another tab.</div>'}</div>`;
+      <div class="row" style="align-items:flex-end"><label class="fld">New landmark<select id="lnc">${CATS.map(c => `<option value="${c}"${c === (ls.cat === 'all' ? ls.newCat : ls.cat) ? ' selected' : ''}>${esc(CAT_LABEL[c])}</option>`).join('')}</select></label><button class="btn pri" id="lnew">+ ADD TO LIST</button></div>
+      <div class="row">${subs.length ? `<label class="fld">Subtype<select id="lsub"><option value="">All</option>${subs.map(s => `<option${s === ls.sub ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></label>` : ''}<label class="fld">Biome<select id="lbio"><option value="">All</option>${S.biomes.map(b => `<option value="${b.id}"${b.id === ls.bio ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}<option value="?"${ls.bio === '?' ? ' selected' : ''}>Unknown</option></select></label><label class="fld">Status<select id="lst"><option value="">All</option><option value="on"${ls.st === 'on' ? ' selected' : ''}>On map</option><option value="off"${ls.st === 'off' ? ' selected' : ''}>Not placed</option></select></label></div>
+      <div class="help" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><span style="display:flex;gap:6px;align-items:center">${statusDot({ t: 1 })}On the map</span><span style="display:flex;gap:6px;align-items:center">${statusDot({})}Not placed yet (${S.landmarks.filter(o => !o.t).length})</span></div></div>
+      <div class="body">${rows.length ? `<table><thead><tr><th></th><th>Name</th><th>Subtype</th><th>Biome</th><th style="text-align:right">X,Y</th></tr></thead><tbody>${rows.map(o => `<tr class="it${(V.sel && V.sel.id === o.id) || ls.hi === o.id ? ' on' : ''}" data-id="${o.id}" tabindex="0"><td><div style="display:flex;gap:6px;align-items:center">${statusDot(o)}${badgeSVG(o.cat, 22)}</div></td><td>${esc(o.name)}<div class="mono" style="color:var(--mu);font-size:11px">${o.id}</div></td><td>${esc(o.sub)}</td><td>${esc(D.biomeNames(o.t))}</td><td class="n">${o.t ? gxs(o.t) : '<span style="color:#F2C14E">not placed</span>'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No landmarks match. Clear the search or pick another tab.</div>'}</div>`;
     $('lclose').onclick = closeList;
     el.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { ls.cat = b.dataset.cat; ls.sub = ''; renderList(); });
     const lq = $('lq'); lq.oninput = () => { ls.q = lq.value; renderList(); };
     if (keepFocus) { lq.focus(); lq.setSelectionRange(lq.value.length, lq.value.length); }
     const lsub = $('lsub'); if (lsub) lsub.onchange = () => { ls.sub = lsub.value; renderList(); };
     $('lbio').onchange = () => { ls.bio = $('lbio').value; renderList(); };
+    $('lst').onchange = () => { ls.st = $('lst').value; renderList(); };
+    $('lnc').onchange = () => { ls.newCat = $('lnc').value; };
+    $('lnew').onclick = () => {
+      const cat = $('lnc').value; ls.newCat = cat; let o;
+      H.commit(() => { o = newLandmark(cat, null); S.landmarks.push(o); });
+      ls.hi = o.id; if (ls.cat !== 'all' && ls.cat !== cat) ls.cat = cat; if (ls.st === 'on') ls.st = '';
+      V.sel = { type: 'landmark', id: o.id }; refresh(); renderList(true);
+      toast('Added to the list. Fill in its details, then use PLACE ON MAP when you’re ready.');
+      setTimeout(() => { const inp = document.querySelector('#insp input'); if (inp) { inp.focus(); inp.select(); } });
+    };
     el.querySelectorAll('tr.it').forEach(tr => {
-      const go = () => { const o = S.landmarks.find(l => l.id === tr.dataset.id); if (!o) return; ls.hi = o.id; V.sel = { type: 'landmark', id: o.id }; T.panTo(G.center(o.t.c, o.t.r), 2); refresh(); };
+      const go = () => { const o = S.landmarks.find(l => l.id === tr.dataset.id); if (!o) return; ls.hi = o.id; V.sel = { type: 'landmark', id: o.id }; if (o.t) T.panTo(G.center(o.t.c, o.t.r), 2); refresh(); };
       tr.onclick = go; tr.onkeydown = e => { if (e.key === 'Enter') go(); };
     });
+    const nb = el.querySelector('.body'); if (nb) nb.scrollTop = keepScroll;
     if (scroll && ls.hi) { const tr = el.querySelector(`tr[data-id="${ls.hi}"]`); if (tr) tr.scrollIntoView({ block: 'center' }); }
   }
 
@@ -342,7 +360,7 @@ const UI = (() => {
     S.biomes.forEach(b => b.pts.forEach(mv));
     S.water.forEach(w => { (w.pts || []).forEach(mv); (w.cl || []).forEach(mv); });
     S.depthPts.forEach(mv);
-    S.landmarks.forEach(o => { o.t.c += dc; o.t.r += dr; if (o.pts) o.pts.forEach(mv); SEASONS.forEach(s => { if (o.seasons[s].pts) o.seasons[s].pts.forEach(mv); }); });
+    S.landmarks.forEach(o => { if (o.t) { o.t.c += dc; o.t.r += dr; } if (o.pts) o.pts.forEach(mv); SEASONS.forEach(s => { if (o.seasons[s].pts) o.seasons[s].pts.forEach(mv); }); });
     S.origin.c += dc; S.origin.r += dr;
   }
 

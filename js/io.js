@@ -44,11 +44,11 @@ const IO = (() => {
   /* ---- Excel export ---- */
   function exportXLSX() {
     D.ensure();
-    const LH = ['ID', 'Category', 'Subtype', 'Name', 'X', 'Y', 'Biome', 'Placement', 'Radius', 'Tiles covered', 'Area tiles (X,Y)', 'Notes', 'Era', 'Bloom seasons', 'Planting seasons', 'Harvest seasons', 'Fish seasons', 'Fish times of day', 'Fish weather',
+    const LH = ['ID', 'Category', 'Subtype', 'Name', 'On map', 'X', 'Y', 'Biome', 'Placement', 'Radius', 'Tiles covered', 'Area tiles (X,Y)', 'Notes', 'Era', 'Bloom seasons', 'Planting seasons', 'Harvest seasons', 'Fish seasons', 'Fish times of day', 'Fish weather',
       ...SEASONS.flatMap(s => [SEASON_LABEL[s] + ' behaviour', SEASON_LABEL[s] + ' range tiles']), 'Custom fields'];
     const LR = S.landmarks.map(o => {
       const g = gx(o.t), ts = lmTiles(o);
-      return [o.id, CAT_LABEL[o.cat], o.sub, o.name, g.x, g.y, D.biomeNames(o.t), o.place, o.place === 'radius' ? o.rad : '', ts.length, o.place === 'point' ? '' : tilesStr(ts), o.notes, o.cat === 'civ' || o.cat === 'arch' ? o.era : '', o.cat === 'flower' ? (o.bloom || []).map(s => SEASON_LABEL[s]).join(', ') : '',
+      return [o.id, CAT_LABEL[o.cat], o.sub, o.name, o.t ? 'Yes' : 'No', g.x, g.y, o.t ? D.biomeNames(o.t) : '', o.place, o.place === 'radius' ? o.rad : '', ts.length, o.place === 'point' ? '' : tilesStr(ts), o.notes, o.cat === 'civ' || o.cat === 'arch' ? o.era : '', o.cat === 'flower' ? (o.bloom || []).map(s => SEASON_LABEL[s]).join(', ') : '',
         o.cat === 'crop' && o.crop ? o.crop.plant.map(s => SEASON_LABEL[s]).join(', ') : '', o.cat === 'crop' && o.crop ? o.crop.harvest.map(s => SEASON_LABEL[s]).join(', ') : '',
         o.cat === 'fish' ? o.fish.seasons.map(s => SEASON_LABEL[s]).join(', ') : '', o.cat === 'fish' ? o.fish.times.join(', ') : '', o.cat === 'fish' ? o.fish.weather.join(', ') : '',
         ...SEASONS.flatMap(s => o.cat === 'animal' ? [o.seasons[s].beh, o.seasons[s].pts ? polyTiles(o.seasons[s].pts).length : ''] : ['', '']),
@@ -69,7 +69,7 @@ const IO = (() => {
     }
     const MR = [['Field', 'Value'], ['Map name', S.name], ['Grid columns', S.cols], ['Grid rows', S.rows], ['Origin grid column', S.origin.c], ['Origin grid row', S.origin.r], ['Godot tile shape', 'Hexagon'], ['Godot tile layout', 'Stacked'], ['Godot tile offset axis', 'Horizontal'], ['Tile sizes (px)', '32×37, 64×74, 128×148'], ['Coordinates', 'X,Y are Godot map coordinates (Vector2i). Grid col/row count from the top-left tile.'], ['Exported', new Date().toLocaleString()]];
     const bytes = XL.build([
-      { name: 'Landmarks', rows: [LH, ...LR], widths: [10, 18, 16, 24, 6, 6, 20, 10, 8, 10, 30, 40, 18, 18, 18, 18, 18, 18, 18, 30, 10, 30, 10, 30, 10, 30, 10, 36] },
+      { name: 'Landmarks', rows: [LH, ...LR], widths: [10, 18, 16, 24, 8, 6, 6, 20, 10, 8, 10, 30, 40, 18, 18, 18, 18, 18, 18, 18, 30, 10, 30, 10, 30, 10, 30, 10, 36] },
       { name: 'Water', rows: [WH, ...WR], widths: [10, 22, 8, 18, 18, 8, 10, 28, 10, 10, 34, 10, 10, 36] },
       { name: 'Depth Points', rows: [DH, ...DR], widths: [10, 10, 22, 6, 6, 6, 32, 8] },
       { name: 'Depth Steps', rows: [['Step', 'Meaning', 'Colour'], ...SR], widths: [6, 40, 10] },
@@ -87,7 +87,7 @@ const IO = (() => {
     try { book = await XL.read(await file.arrayBuffer()); } catch (e) { UI.toast('Could not read that Excel file: ' + e.message); return; }
     const table = name => { const rows = book[name]; if (!rows || !rows.length) return []; const hd = rows[0].map(h => String(h || '').trim()); return rows.slice(1).filter(r => r && r.some(v => v !== undefined && v !== null && v !== '')).map(r => { const o = {}; hd.forEach((h, i) => { o[h] = r[i] === undefined || r[i] === null ? '' : r[i]; }); return o; }); };
     const sv = v => String(v == null ? '' : v).trim();
-    const log = { lmUpd: 0, lmNew: 0, lmSkip: [], wUpd: 0, dUpd: 0, bUpd: 0, zUpd: 0, sUpd: 0 };
+    const log = { lmUpd: 0, lmNew: 0, lmUnplaced: 0, lmSkip: [], wUpd: 0, dUpd: 0, bUpd: 0, zUpd: 0, sUpd: 0 };
     H.begin();
     try {
       for (const row of table('Landmarks')) {
@@ -95,15 +95,15 @@ const IO = (() => {
         const hasXY = row['X'] !== '' && row['Y'] !== '' && isFinite(+row['X']) && isFinite(+row['Y']);
         const t = hasXY ? { c: (+row['X']) + S.origin.c, r: (+row['Y']) + S.origin.r } : null;
         if (!o) {
-          const c = catKey(row['Category']); if (!c || !t || !D.inGrid(t.c, t.r)) { log.lmSkip.push(id || sv(row['Name']) || '(row)'); continue; }
-          o = newLandmark(c, t); S.landmarks.push(o); log.lmNew++;
+          const c = catKey(row['Category']); if (!c) { log.lmSkip.push(id || sv(row['Name']) || '(row)'); continue; }
+          o = newLandmark(c, t && D.inGrid(t.c, t.r) ? t : null); S.landmarks.push(o); log.lmNew++; if (!o.t) log.lmUnplaced++;
         } else log.lmUpd++;
         const c = catKey(row['Category']); if (c) o.cat = c;
         if (sv(row['Name'])) o.name = sv(row['Name']);
         if (sv(row['Subtype'])) { o.sub = sv(row['Subtype']); const L = S.lists.subtypes[o.cat]; if (o.sub && L && !L.includes(o.sub)) L.push(o.sub); }
         if ('Notes' in row) o.notes = sv(row['Notes']);
-        if (t && D.inGrid(t.c, t.r) && (t.c !== o.t.c || t.r !== o.t.r)) {
-          if (o.place === 'area' && o.pts) { const a = G.center(o.t.c, o.t.r), b = G.center(t.c, t.r); o.pts.forEach(p => { p.x += b.x - a.x; p.y += b.y - a.y; }); }
+        if (t && D.inGrid(t.c, t.r) && (!o.t || t.c !== o.t.c || t.r !== o.t.r)) {
+          if (o.place === 'area' && o.pts && o.t) { const a = G.center(o.t.c, o.t.r), b = G.center(t.c, t.r); o.pts.forEach(p => { p.x += b.x - a.x; p.y += b.y - a.y; }); }
           o.t = t;
         }
         const pl = sv(row['Placement']).toLowerCase(); if (pl === 'point' || pl === 'radius' || (pl === 'area' && o.pts)) o.place = pl;
@@ -143,10 +143,10 @@ const IO = (() => {
     H.end();
     const missing = S.landmarks.length - log.lmUpd - log.lmNew;
     UI.openModal('EXCEL IMPORTED', `<table class="t">
-      <tr><td>Landmarks updated</td><td class="mono">${log.lmUpd}</td></tr><tr><td>New landmarks (rows without a known ID)</td><td class="mono">${log.lmNew}</td></tr>
+      <tr><td>Landmarks updated</td><td class="mono">${log.lmUpd}</td></tr><tr><td>New landmarks (rows without a known ID)</td><td class="mono">${log.lmNew}${log.lmUnplaced ? ' (' + log.lmUnplaced + ' with no X,Y, added to the list only)' : ''}</td></tr>
       <tr><td>Water features updated</td><td class="mono">${log.wUpd}</td></tr><tr><td>Depth points updated</td><td class="mono">${log.dUpd}</td></tr><tr><td>Depth steps updated</td><td class="mono">${log.sUpd}</td></tr>
       <tr><td>Biomes updated</td><td class="mono">${log.bUpd}</td></tr><tr><td>Zone nicknames checked</td><td class="mono">${log.zUpd}</td></tr></table>
-      ${log.lmSkip.length ? `<div class="warn">Skipped ${log.lmSkip.length} landmark row(s) that had no known ID and no valid Category + X + Y: ${esc(log.lmSkip.slice(0, 8).join(', '))}${log.lmSkip.length > 8 ? '…' : ''}</div>` : ''}
+      ${log.lmSkip.length ? `<div class="warn">Skipped ${log.lmSkip.length} landmark row(s) that had no known ID and no valid Category: ${esc(log.lmSkip.slice(0, 8).join(', '))}${log.lmSkip.length > 8 ? '…' : ''}</div>` : ''}
       ${missing > 0 ? `<div class="help">${missing} landmark(s) on the map were not in the sheet. They were kept; delete them in the editor if you meant to remove them.</div>` : ''}
       <div class="help">Shapes and positions of biomes and water are only changed in the editor. Undo with Ctrl+Z if anything looks wrong.</div>`, `<button class="btn pri" id="impOk">DONE</button>`);
     document.getElementById('impOk').onclick = UI.closeModal;
@@ -175,12 +175,12 @@ const IO = (() => {
         tiles: (D.watTiles[w.id] || []).map(i => [i % S.cols - S.origin.c, Math.floor(i / S.cols) - S.origin.r]) })),
       depth_points: S.depthPts.map(d => { const g = xy(G.tileAt(d.x, d.y)); return { id: d.id, water: d.wid, x: g[0], y: g[1], step: d.step, metres: d.m || '' }; }),
       landmarks: S.landmarks.map(o => {
-        const g = xy(o.t); const r = { id: o.id, category: o.cat, subtype: o.sub, name: o.name, x: g[0], y: g[1], biomes: D.biomesAt(o.t), placement: o.place, radius: o.place === 'radius' ? o.rad : 0, tiles: lmTiles(o).map(xy), notes: o.notes, custom: Object.fromEntries(o.custom.filter(c => c.k).map(c => [c.k, c.v])) };
+        const g = xy(o.t); const r = { id: o.id, category: o.cat, subtype: o.sub, name: o.name, on_map: !!o.t, x: o.t ? g[0] : null, y: o.t ? g[1] : null, biomes: D.biomesAt(o.t), placement: o.place, radius: o.place === 'radius' ? o.rad : 0, tiles: lmTiles(o).map(xy), notes: o.notes, custom: Object.fromEntries(o.custom.filter(c => c.k).map(c => [c.k, c.v])) };
         if (o.cat === 'civ' || o.cat === 'arch') r.era = o.era;
         if (o.cat === 'flower') r.bloom_seasons = o.bloom || [];
         if (o.cat === 'crop') r.cultivation = { gardenable: true, planting_seasons: (o.crop || {}).plant || [], harvest_seasons: (o.crop || {}).harvest || [] };
         if (o.cat === 'fish') r.spawn = { seasons: o.fish.seasons, times_of_day: o.fish.times, weather: o.fish.weather };
-        if (o.cat === 'animal') r.den = { x: g[0], y: g[1] }, r.seasons = Object.fromEntries(SEASONS.map(s => [s, { behavior: o.seasons[s].beh, range_tiles: o.seasons[s].pts ? polyTiles(o.seasons[s].pts).map(xy) : [] }]));
+        if (o.cat === 'animal') r.den = o.t ? { x: g[0], y: g[1] } : null, r.seasons = Object.fromEntries(SEASONS.map(s => [s, { behavior: o.seasons[s].beh, range_tiles: o.seasons[s].pts ? polyTiles(o.seasons[s].pts).map(xy) : [] }]));
         return r;
       }),
       tiles

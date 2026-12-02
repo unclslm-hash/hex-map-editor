@@ -52,7 +52,7 @@ function newId(kind) {
 function newLandmark(cat, t) {
   return {
     id: newId('lm'), cat, sub: (S.lists.subtypes[cat] || [])[0] || '', name: 'New ' + CAT_LABEL[cat].toLowerCase(), notes: '',
-    t: { c: t.c, r: t.r }, place: 'point', rad: 1, pts: null, custom: [],
+    t: t ? { c: t.c, r: t.r } : null, place: 'point', rad: 1, pts: null, custom: [],
     era: cat === 'civ' || cat === 'arch' ? (S.lists.eras[0] || '') : '', bloom: [], crop: { plant: [], harvest: [] },
     fish: { seasons: [], times: [], weather: [] },
     seasons: { spring: { beh: '', pts: null }, summer: { beh: '', pts: null }, autumn: { beh: '', pts: null }, winter: { beh: '', pts: null } }

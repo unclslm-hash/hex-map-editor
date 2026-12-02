@@ -197,6 +197,17 @@ const T = (() => {
     UI.refresh(); requestDraw(); return true;
   }
 
+  /* put a landmark that exists only in the list onto the map */
+  function placeLandmark(o) {
+    if (o.place === 'area') { V.target = { id: o.id }; setTool('lmarea'); UI.toast('Outline the area for “' + o.name + '”. Close it on the first point or press Enter.'); return; }
+    if (V.tool !== 'select') setTool('select');
+    V.sel = { type: 'landmark', id: o.id };
+    const pick = t => {
+      if (!D.inGrid(t.c, t.r)) { UI.toast('That is outside the grid. Click a tile on the map.'); V.pick = pick; return; }
+      H.commit(() => { o.t = { c: t.c, r: t.r }; }); V.sel = { type: 'landmark', id: o.id }; UI.toast('Placed “' + o.name + '” at ' + gxs(o.t) + '.'); UI.refresh();
+    };
+    V.pick = pick; UI.toast('Click a tile to place “' + o.name + '”. Esc cancels.'); UI.refresh(); requestDraw();
+  }
   function setTool(t) {
     if (V.draft && t !== V.tool) V.draft = null;
     V.tool = t; if (t !== 'range' && t !== 'lmarea') V.target = null;
@@ -296,7 +307,7 @@ const T = (() => {
     V.hotHandle = V.tool === 'select' ? handleAt(sx, sy) : null;
     V.ghost = null;
     if (V.tool === 'select' && V.ptMode === 'add' && !(V.hotHandle && V.hotHandle.kind !== 'add')) { const e = nearestEdge(sx, sy); if (e) { const p = snapW(w, ev); V.ghost = { x: p.x, y: p.y }; } }
-    cv.style.cursor = V.space ? 'grab' : V.ghost ? 'copy' : hl || V.hotHandle ? 'pointer' : isDrawTool(V.tool) || ['depth', 'flow', 'landmark'].includes(V.tool) ? 'crosshair' : 'default';
+    cv.style.cursor = V.space ? 'grab' : V.pick ? 'crosshair' : V.ghost ? 'copy' : hl || V.hotHandle ? 'pointer' : isDrawTool(V.tool) || ['depth', 'flow', 'landmark'].includes(V.tool) ? 'crosshair' : 'default';
     UI.tip(); requestDraw();
   }
   function onUp(ev) {
@@ -329,7 +340,7 @@ const T = (() => {
     if (h.type === 'landmark') {
       const o = S.landmarks.find(l => l.id === h.id); if (!o) return;
       const t = G.tileAt(w.x, w.y); if (!D.inGrid(t.c, t.r)) return;
-      if (o.place === 'area' && o.pts) { const a = G.center(o.t.c, o.t.r), b = G.center(t.c, t.r); const dx = b.x - a.x, dy = b.y - a.y; if (dx || dy) o.pts.forEach(p => { p.x += dx; p.y += dy; }); }
+      if (o.place === 'area' && o.pts && o.t) { const a = G.center(o.t.c, o.t.r), b = G.center(t.c, t.r); const dx = b.x - a.x, dy = b.y - a.y; if (dx || dy) o.pts.forEach(p => { p.x += dx; p.y += dy; }); }
       o.t = { c: t.c, r: t.r };
     } else if (h.type === 'depth') {
       const d = S.depthPts.find(x => x.id === h.id); if (!d) return; const p = snapW(w, ev); d.x = p.x; d.y = p.y;
@@ -375,7 +386,7 @@ const T = (() => {
     if (mod && ev.key.toLowerCase() === 's') { ev.preventDefault(); IO.saveProject(); return; }
     if (mod) return;
     if (ev.key === ' ') { V.space = true; ev.preventDefault(); return; }
-    if (ev.key === 'Escape') { if (V.ptMode !== 'move') { V.ptMode = 'move'; V.ghost = null; UI.refresh(); requestDraw(); } else if (V.draft) cancelDraft(); else if (V.tool !== 'select') setTool('select'); else { V.sel = null; UI.refresh(); requestDraw(); } return; }
+    if (ev.key === 'Escape') { if (V.pick) { V.pick = null; UI.toast('Placing cancelled.'); UI.refresh(); return; } if (V.ptMode !== 'move') { V.ptMode = 'move'; V.ghost = null; UI.refresh(); requestDraw(); } else if (V.draft) cancelDraft(); else if (V.tool !== 'select') setTool('select'); else { V.sel = null; UI.refresh(); requestDraw(); } return; }
     if (ev.key === 'Enter') { if (V.draft) finishDraft(); return; }
     if (ev.key === 'Backspace' && V.draft) { V.draft.pts.pop(); if (!V.draft.pts.length) V.draft = null; requestDraw(); UI.refresh(); ev.preventDefault(); return; }
     if (ev.key === 'Delete' || ev.key === 'Backspace') { deleteSel(); ev.preventDefault(); return; }
@@ -391,5 +402,5 @@ const T = (() => {
     cv.addEventListener('dblclick', onDbl); cv.addEventListener('wheel', onWheel, { passive: false }); cv.addEventListener('contextmenu', e => e.preventDefault());
     window.addEventListener('keydown', onKey); window.addEventListener('keyup', e => { if (e.key === ' ') V.space = false; });
   }
-  return { init, setTool, select, selObj, validateSel, handles, fit, panTo, zoomAt, deleteSel, finishDraft, cancelDraft, draftColor, isDrawTool, toWorld, toScreen, get canvas() { return cv; } };
+  return { init, setTool, placeLandmark, select, selObj, validateSel, handles, fit, panTo, zoomAt, deleteSel, finishDraft, cancelDraft, draftColor, isDrawTool, toWorld, toScreen, get canvas() { return cv; } };
 })();

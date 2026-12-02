@@ -13,7 +13,7 @@ A browser-based map editor for a pointy-top hex grid (new maps start at 50 × 58
 - **Map boundary:** one outline for the playable area.
 - **Water:** lakes and ponds, rivers drawn by their center line with banks you can drag on each side, a tool to split water into lake / pond / river parts, stepped depth shading with your own step meanings, and flow speed points.
 - **Landmarks:** land animals, fish, flowers, fruits & vegetables, towers, fallen satellites, ancient civilization sites and archaeology sites. Each can be placed as a point, a radius or a drawn area. Land animals have a den and a roaming range for each season; fish have season, time-of-day and weather spawn rules; ruins and archaeology sites have an era; flowers have bloom seasons; fruits & vegetables have planting and harvest seasons. Custom fields on any landmark.
-- **Landmark list:** search and filter, and click a row to pan the map to it.
+- **Landmark list:** search and filter, and click a row to pan the map to it. Add landmarks to the list first and place them on the map later; a dot shows which are on the map (filled) and which are not placed yet (dashed).
 - **Export:** Excel (.xlsx), Godot data (.json) and PNG. **Import:** changes from Excel, matched by ID.
 - **Saving:** autosaves in your browser, and you can save or open a project file (`.hexmap.json`). Undo and redo.
 

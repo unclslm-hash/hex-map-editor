@@ -254,7 +254,8 @@ const Rnd = (() => {
     if (L.landmarks) {
       for (const lm of S.landmarks) {
         const isSel = o.sel && o.sel.id === lm.id; const col = CAT_COL[lm.cat];
-        if (lm.place === 'radius') {
+        if (!lm.t) { /* not on the map yet: only its animal ranges can show */ }
+        else if (lm.place === 'radius') {
           ctx.beginPath(); for (const t of lmTiles(lm)) hexPath(ctx, t.c, t.r);
           ctx.fillStyle = hexA(col, isSel ? 0.22 : 0.12); ctx.fill(); ctx.strokeStyle = hexA(col, isSel ? 0.8 : 0.35); ctx.lineWidth = lw(1); ctx.stroke();
         } else if (lm.place === 'area' && lm.pts && lm.pts.length >= 3) {
@@ -325,7 +326,7 @@ const Rnd = (() => {
     if (L.landmarks) {
       const rad = Math.max(6, Math.min(15, tw * 0.3));
       const groups = new Map();
-      for (const lm of S.landmarks) { const k = lm.t.c + ',' + lm.t.r; (groups.get(k) || groups.set(k, []).get(k)).push(lm); }
+      for (const lm of S.landmarks) { if (!lm.t) continue; const k = lm.t.c + ',' + lm.t.r; (groups.get(k) || groups.set(k, []).get(k)).push(lm); }
       const items = [];
       for (const [, arr] of groups) {
         const p = G.center(arr[0].t.c, arr[0].t.r); const sx = (p.x - cam.x) * z, sy = (p.y - cam.y) * z;
