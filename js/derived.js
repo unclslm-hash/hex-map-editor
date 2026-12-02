@@ -1,7 +1,7 @@
 'use strict';
 /* Per-tile facts computed from the shapes: boundary, biomes, transition zones, water, depth steps. */
 const D = {
-  dirty: true, cols: 0, rows: 0,
+  dirty: true, ver: 0, cols: 0, rows: 0,
   inB: null, bio: null, wat: null, wsteps: {}, zones: [], zoneOf: null, mapped: null, bioTiles: {}, watTiles: {},
   idx(c, r) { return r * S.cols + c; },
   inGrid(c, r) { return c >= 0 && r >= 0 && c < S.cols && r < S.rows; },
@@ -65,6 +65,7 @@ const D = {
       m = m2;
     }
     this.mapped = m;
+    this.ver++;
     this.dirty = false;
   },
   biomesAt(t) { this.ensure(); if (!this.inGrid(t.c, t.r)) return []; return this.bio[this.idx(t.c, t.r)] || []; },

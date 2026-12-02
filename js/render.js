@@ -7,7 +7,7 @@ const Rnd = (() => {
   let iconHits = [];
 
   function polyPath(ctx, pts) { ctx.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y); ctx.closePath(); }
-  function hexPath(ctx, c, r) { polyPath(ctx, G.corners(c, r)); }
+  function hexPath(ctx, c, r) { fastHex(ctx, c, r); }
   function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; }
   function hatch(ctx, cols, z) {
     const key = cols.join('|');
@@ -20,6 +20,50 @@ const Rnd = (() => {
     const pat = ctx.createPattern(cv, 'repeat');
     pat.setTransform(new DOMMatrix().rotateSelf(45).scaleSelf(1 / z, 1 / z));
     return pat;
+  }
+  /* hex outline without allocating corner objects (used in hot loops) */
+  function fastHex(ctx, c, r) {
+    const x = G.HW + G.TW * c + ((r & 1) ? G.HW : 0), y = G.R + G.RS * r, R = G.R, HW = G.HW;
+    ctx.moveTo(x, y - R); ctx.lineTo(x + HW, y - R / 2); ctx.lineTo(x + HW, y + R / 2); ctx.lineTo(x, y + R); ctx.lineTo(x - HW, y + R / 2); ctx.lineTo(x - HW, y - R / 2); ctx.closePath();
+  }
+  let qCache = { k: 0, cv: null };
+  /* a repeating pattern with a "?" in the middle of every hex (2 rows per tile, like the grid) */
+  function qPattern(ctx, s) {
+    const key = Math.round(s * 100);
+    if (qCache.k !== key) {
+      const cw = Math.max(2, Math.round(G.TW * s)), ch = Math.max(2, Math.round(3 * G.R * s));
+      const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; const g = cv.getContext('2d');
+      g.scale(cw / G.TW, ch / (3 * G.R)); g.fillStyle = P.unkQ; g.font = `600 ${G.R * 0.95}px Rajdhani, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('?', G.HW, G.R + 0.5); g.fillText('?', 0, 2.5 * G.R + 0.5); g.fillText('?', G.TW, 2.5 * G.R + 0.5);
+      qCache = { k: key, cv };
+    }
+    const pat = ctx.createPattern(qCache.cv, 'repeat');
+    pat.setTransform(new DOMMatrix().scaleSelf(G.TW / qCache.cv.width, 3 * G.R / qCache.cv.height));
+    return pat;
+  }
+  const unkCache = { plain: { ver: -1, cv: null }, marked: { ver: -1, cv: null } };
+  function unknownBitmap(mapW, mapH, marked) {
+    const slot = unkCache[marked ? 'marked' : 'plain'];
+    if (slot.ver === D.ver && slot.cv) return slot.cv;
+    const k = marked ? 1.5 : 1;
+    const cv = slot.cv || document.createElement('canvas');
+    const w = Math.ceil(mapW * k), h = Math.ceil(mapH * k);
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.scale(k, k);
+    /* stamp one pre-drawn hex per unknown tile: far faster than filling one huge path */
+    const sw = Math.ceil(G.TW * k) + 2, sh = Math.ceil(2 * G.R * k) + 2;
+    const sp = document.createElement('canvas'); sp.width = sw; sp.height = sh; const sg = sp.getContext('2d');
+    sg.translate(sw / 2 - G.HW * k, sh / 2 - G.R * k); sg.scale(k, k); sg.beginPath(); fastHex(sg, 0, 0);
+    sg.fillStyle = P.unk; sg.fill(); sg.lineWidth = 0.6; sg.strokeStyle = P.unk; sg.stroke();
+    if (marked) { sg.fillStyle = P.unkQ; sg.font = `600 ${G.R * 0.95}px Rajdhani, sans-serif`; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.fillText('?', G.HW, G.R + 0.5); }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    for (let r = 0; r < S.rows; r++) for (let c = 0; c < S.cols; c++) {
+      const i = r * S.cols + c; if (!(D.inB[i] && !D.bio[i] && !D.wat[i])) continue;
+      const x = (G.HW + G.TW * c + ((r & 1) ? G.HW : 0)) * k, y = (G.R + G.RS * r) * k;
+      g.drawImage(sp, Math.round(x - sw / 2), Math.round(y - sh / 2));
+    }
+    slot.ver = D.ver; slot.cv = cv;
+    return cv;
   }
   const gridCache = new Map();
   /* the honeycomb as a repeating pattern: one 2-row tile, drawn at the current scale */
@@ -96,12 +140,15 @@ const Rnd = (() => {
 
     /* unknown tiles: inside the boundary, no biome, no water */
     if (L.unknown && L.biomes) {
-      ctx.beginPath(); const qs = [];
-      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const i = r * S.cols + c; if (D.inB[i] && !D.bio[i] && !D.wat[i]) { hexPath(ctx, c, r); qs.push([c, r]); } }
-      ctx.fillStyle = P.unk; ctx.fill();
-      if (tw > 18) {
-        ctx.fillStyle = P.unkQ; ctx.font = `600 ${G.R * 0.95}px Rajdhani, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        for (const [c, r] of qs) { const p = G.center(c, r); ctx.fillText('?', p.x, p.y + 0.5); }
+      if (tw < 26) {
+        /* zoomed out: a cached picture of every unknown tile, rebuilt only when the map changes */
+        const cv = unknownBitmap(mapW, mapH, tw >= 18);
+        if (cv) { ctx.imageSmoothingEnabled = true; ctx.drawImage(cv, 0, 0, mapW, mapH); }
+      } else {
+        ctx.beginPath();
+        for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const i = r * S.cols + c; if (D.inB[i] && !D.bio[i] && !D.wat[i]) fastHex(ctx, c, r); }
+        ctx.fillStyle = P.unk; ctx.fill();
+        ctx.fillStyle = qPattern(ctx, z * dpr); ctx.fill();
       }
     }
     /* biomes */
