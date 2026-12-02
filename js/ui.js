@@ -100,6 +100,7 @@ const UI = (() => {
     if (listState.open) renderList();
     if (V.cond) condCard();
     if (notesState.open && !(document.activeElement && document.activeElement.id === 'notesText')) renderNotes();
+    clearTimeout(refresh.hcT); refresh.hcT = setTimeout(() => { const hc = healthCount(); $('btnCheck').innerHTML = 'CHECK' + (hc ? `<span class="badge" style="background:var(--mu)" aria-label="${hc} items to check">${hc}</span>` : ''); }, 250);
     const openTodos = S.todos.filter(t => !t.done).length; $('btnNotes').innerHTML = 'NOTES' + (openTodos ? `<span class="badge" aria-label="${openTodos} open tasks">${openTodos}</span>` : '');
     status();
   }
@@ -290,6 +291,51 @@ const UI = (() => {
     });
     const nb = el.querySelector('.body'); if (nb) nb.scrollTop = keepScroll;
     if (scroll && ls.hi) { const tr = el.querySelector(`tr[data-id="${ls.hi}"]`); if (tr) tr.scrollIntoView({ block: 'center' }); }
+  }
+
+  /* ---------- map health check ---------- */
+  function healthGroups() {
+    D.ensure();
+    const groups = [];
+    const add = (key, title, help, items) => { if (items.length) groups.push({ key, title, help, items }); };
+    const lmGo = o => () => { closeModal(); V.sel = { type: 'landmark', id: o.id }; if (o.t) T.panTo(G.center(o.t.c, o.t.r), 1.5); refresh(); };
+    const shapeGo = (type, o, pts) => () => { closeModal(); V.sel = { type, id: o.id }; if (pts && pts.length) T.panTo(G.centroid(pts), 0.8); refresh(); };
+    const basics = [];
+    if (!S.boundary) basics.push({ label: 'No map boundary drawn yet', act: 'DRAW', go: () => { closeModal(); T.setTool('boundary'); } });
+    let unk = 0, inside = 0; for (let i = 0; i < D.inB.length; i++) if (D.inB[i]) { inside++; if (!D.bio[i] && !D.wat[i]) unk++; }
+    if (unk) basics.push({ label: `${unk.toLocaleString()} tiles ${S.boundary ? 'inside the boundary' : 'on the map'} have no biome (${Math.round(unk / inside * 100)}%)`, act: 'SHOW', go: () => { closeModal(); LAY.unknown = true; LAY.biomes = true; layers(); T.fit(); } });
+    add('basics', 'Map basics', 'Boundary and unknown (gray “?”) tiles.', basics);
+    add('unplaced', 'Landmarks not placed yet', 'They are in the list but not on the map.', S.landmarks.filter(o => !o.t).map(o => ({ cat: o.cat, label: o.name, act: 'OPEN', go: lmGo(o) })));
+    if (S.boundary) add('outside', 'Landmarks outside the boundary', 'Their icon tile is outside the playable area.', S.landmarks.filter(o => o.t && D.inGrid(o.t.c, o.t.r) && !D.inB[D.idx(o.t.c, o.t.r)]).map(o => ({ cat: o.cat, label: o.name + ' · ' + gxs(o.t), act: 'GO TO', go: lmGo(o) })));
+    const missing = [];
+    for (const o of S.landmarks) {
+      const m = [];
+      if (/^New /.test(o.name)) m.push('name');
+      if (!o.sub) m.push('subtype');
+      if (o.cat === 'fish' && !o.fish.seasons.length && !o.fish.times.length && !o.fish.weather.length) m.push('spawn conditions');
+      if (o.cat === 'flower' && !(o.bloom || []).length) m.push('bloom seasons');
+      if (o.cat === 'crop' && !((o.crop || {}).plant || []).length && !((o.crop || {}).harvest || []).length) m.push('planting / harvest seasons');
+      if (o.cat === 'animal') { if (!SEASONS.some(s => o.seasons[s].beh)) m.push('seasonal behaviour'); if (!SEASONS.some(s => o.seasons[s].pts)) m.push('roaming ranges'); }
+      if ((o.cat === 'civ' || o.cat === 'arch') && !o.era) m.push('era');
+      if (m.length) missing.push({ cat: o.cat, label: o.name + ' · missing ' + m.join(', '), act: 'FILL IN', go: lmGo(o) });
+    }
+    add('details', 'Landmarks missing details', 'Empty fields that the exports would leave blank.', missing);
+    add('biomes', 'Biomes with placeholder names', '', S.biomes.filter(b => /^Biome \d+$/.test(b.name)).map(b => ({ sw: b.color, label: b.name, act: 'RENAME', go: shapeGo('biome', b, b.pts) })));
+    add('zones', 'Transition zones without a nickname', 'Optional, but nicknames make the Excel sheet easier to read.', D.zones.filter(z => !S.zoneNames[z.key]).map(z => ({ label: D.zoneName(z.key) + ' · ' + z.tiles.length + (z.tiles.length === 1 ? ' tile' : ' tiles'), act: 'NAME', go: () => { closeModal(); V.sel = { type: 'biome', id: z.ids[0] }; T.panTo({ x: z.cx, y: z.cy }, 0.8); refresh(); } })));
+    const wpts = w => w.cl || w.pts || [];
+    add('water', 'Water without depth points', 'Shaded with its default step only.', S.water.filter(w => !S.depthPts.some(d => d.wid === w.id)).map(w => ({ label: w.name + ' (' + w.kind + ')', act: 'GO TO', go: shapeGo('water', w, wpts(w)) })));
+    add('waternames', 'Water with placeholder names', '', S.water.filter(w => /^(Lake|Pond|River) \d+$/.test(w.name)).map(w => ({ label: w.name, act: 'RENAME', go: shapeGo('water', w, wpts(w)) })));
+    add('tasks', 'Open tasks', 'From the Notes panel.', S.todos.filter(t => !t.done).map(t => ({ label: t.text + (t.who ? ' · ' + t.who : ''), act: 'OPEN', go: () => { closeModal(); openNotes(t.id); } })));
+    return groups;
+  }
+  function healthCount() { try { return healthGroups().reduce((n, g) => n + g.items.length, 0); } catch (e) { return 0; } }
+  function healthDialog() {
+    const gs = healthGroups(); const n = gs.reduce((a, g) => a + g.items.length, 0);
+    const body = n ? `<div class="help" style="font-size:14px">${n} loose end${n === 1 ? '' : 's'}. Click any item to jump to it.</div>` + gs.map(g => `<details class="hc"${g.items.length <= 8 ? ' open' : ''}><summary>${esc(g.title.toUpperCase())}<span class="badge">${g.items.length}</span></summary>${g.help ? `<div class="help" style="padding-bottom:6px">${esc(g.help)}</div>` : ''}${g.items.map((it, i) => `<button class="hc-item" data-g="${g.key}" data-i="${i}">${it.cat ? badgeSVG(it.cat, 20) : it.sw ? `<span class="sw" style="background:${esc(it.sw)}"></span>` : ''}<span>${esc(it.label)}</span><span class="go">${esc(it.act)} →</span></button>`).join('')}</details>`).join('')
+      : '<div class="help" style="font-size:15px">Nothing to fix. Every tile has a biome, every landmark is placed and filled in, and there are no open tasks.</div>';
+    openModal('MAP HEALTH CHECK', body, `<button class="btn pri" id="hcDone">DONE</button>`);
+    $('hcDone').onclick = closeModal;
+    document.querySelectorAll('.hc-item').forEach(b => b.onclick = () => { const g = gs.find(x => x.key === b.dataset.g); g.items[+b.dataset.i].go(); });
   }
 
   /* ---------- condition preview ---------- */
@@ -515,6 +561,7 @@ const UI = (() => {
     $('symC').onclick = () => H.commit(() => { S.symbol = 'circle'; }); $('symH').onclick = () => H.commit(() => { S.symbol = 'hex'; });
     $('btnList').onclick = () => listState.open ? closeList() : openList('all');
     $('btnNotes').onclick = () => notesState.open ? closeNotes() : openNotes();
+    $('btnCheck').onclick = healthDialog;
     $('btnCond').onclick = () => { V.cond = V.cond ? null : { season: 'any', time: 'any', weather: 'any' }; condCard(); requestDraw(); if (listState.open) renderList(); };
     $('mClose').onclick = closeModal; $('modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
     $('snC').onchange = e => { V.snapOpt.corner = e.target.checked; requestDraw(); };
@@ -523,7 +570,7 @@ const UI = (() => {
     $('btnFile').onclick = e => menu('menuFile', e.currentTarget, [
       ['Save project file (Ctrl+S)', IO.saveProject], ['Open project file…', () => $('fileProject').click()], '-',
       ['Import changes from Excel…', () => $('fileXlsx').click()], '-',
-      ['Grid & origin…', gridDialog], ['Lists & depth steps…', () => listsDialog('times')], ['Notes & to-do', openNotes], '-',
+      ['Grid & origin…', gridDialog], ['Lists & depth steps…', () => listsDialog('times')], ['Notes & to-do', openNotes], ['Map health check…', healthDialog], '-',
       ['New blank map', () => confirmDlg('NEW BLANK MAP', 'This clears the current map. You can still undo it with Ctrl+Z, and the autosave will be replaced.', 'CLEAR MAP', () => { H.commit(() => { const keep = { lists: S.lists, depthSteps: S.depthSteps, symbol: S.symbol }; S = Object.assign(blankMap(), keep); }); V.sel = null; $('samplenote').style.display = 'none'; T.fit(); })],
       ['Load the sample map', () => confirmDlg('LOAD SAMPLE MAP', 'This replaces the current map with the sample. You can undo it with Ctrl+Z.', 'LOAD SAMPLE', () => { H.begin(); sampleMap(); H.end(); V.sel = null; T.fit(); })]
     ]);

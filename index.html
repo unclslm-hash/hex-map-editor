@@ -110,6 +110,11 @@ footer b{color:var(--cy);font-weight:400}
 .todo input[type=text]:hover,.todo input[type=text]:focus,.todo textarea:hover,.todo textarea:focus{border-color:var(--bd);background:var(--bg)}
 .todo{align-items:start}.todo input[type=checkbox]{margin-top:8px}.todo .x{margin-top:2px}
 .todo.hi{background:rgba(242,193,78,.08);outline:1px solid rgba(242,193,78,.5)}
+.hc-item{display:flex;gap:10px;align-items:center;width:100%;background:transparent;border:0;border-bottom:1px solid var(--bd);padding:8px 4px;color:var(--tx);text-align:left;font-size:13.5px;min-height:40px}
+.hc-item:hover{background:#0F2536}
+.hc-item .go{margin-left:auto;color:var(--cy);font:700 12px Rajdhani,sans-serif;letter-spacing:1px;white-space:nowrap}
+details.hc{border:1px solid var(--bd);padding:4px 12px}
+details.hc summary{cursor:pointer;padding:8px 0;font:700 14px Rajdhani,sans-serif;letter-spacing:1px;display:flex;gap:10px;align-items:center}
 .lnk{background:none;border:0;padding:0;color:var(--cy);font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .todo.done .tt{color:var(--mu);text-decoration:line-through}
 .todo .who{font-size:12.5px;color:var(--gold)}
@@ -160,6 +165,7 @@ table.t td,table.t th{border-bottom:1px solid var(--bd);padding:6px 4px;text-ali
   <div class="grp" id="layers" role="group" aria-label="Layers"></div>
   <div class="sp"></div>
   <div class="seg" role="group" aria-label="Symbol shape" style="border-color:var(--bd)"><button id="symC" title="Circle symbols">◯</button><button id="symH" title="Hexagon symbols">⬡</button></div>
+  <button class="hb" id="btnCheck" title="Map health check: loose ends to finish">CHECK</button>
   <button class="hb" id="btnCond" title="Preview a season, time of day and weather" aria-pressed="false">CONDITIONS</button>
   <button class="hb" id="btnNotes" title="Notes and to-do list">NOTES</button>
   <button class="hb" id="btnList">LANDMARK LIST</button>
