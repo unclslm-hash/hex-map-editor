@@ -69,7 +69,7 @@ const UI = (() => {
     $('snapcard').style.display = T.isDrawTool(V.tool) || V.tool === 'depth' ? 'flex' : 'none';
   }
   /* layers: one compact button with a checklist popover */
-  const LAYER_LIST = [['grid', 'Hex grid'], ['coords', 'Coordinate labels'], ['biomes', 'Biomes & zones'], ['unknown', 'Unknown tiles (?)'], ['water', 'Water & depth'], ['landmarks', 'Landmarks']];
+  const LAYER_LIST = [['grid', 'Hex grid'], ['coords', 'Coordinate labels'], ['biomes', 'Biomes & zones'], ['unknown', 'Unknown tiles (?)'], ['water', 'Water & depth'], ['landmarks', 'Landmarks'], ['tasks', 'Task pins']];
   function layers() {
     const off = LAYER_LIST.filter(([k]) => !LAY[k]).length;
     $('layers').innerHTML = `<button class="hb" id="btnLayers" aria-haspopup="true">LAYERS ▾${off ? `<span class="badge" style="background:var(--mu)" aria-label="${off} hidden">${off} OFF</span>` : ''}</button>`;
@@ -238,6 +238,10 @@ const UI = (() => {
       h += `<div class="sec">Plant in</div>${row('cp', o.crop.plant)}<div class="sec">Harvest in</div>${row('ch', o.crop.harvest)}<div class="help">Can be grown in a garden. Use custom fields for things like yield or growing time.</div>`;
     }
     if (o.cat === 'civ' || o.cat === 'arch') h += `<label class="fld">Era<select ${B('le', v => { o.era = v; })}><option value="">—</option>${S.lists.eras.map(e => `<option${e === o.era ? ' selected' : ''}>${esc(e)}</option>`).join('')}</select></label><div class="btns"><button class="btn dash" ${A('ee', () => listsDialog('eras'))}>EDIT ERAS</button></div>`;
+    const here = S.todos.filter(td => td.pin && (td.pin.lm === o.id || (o.t && !td.pin.lm && td.pin.c === o.t.c && td.pin.r === o.t.r)));
+    h += `<div class="sec">Tasks here</div><div class="lst">${here.map(td => `<div><input type="checkbox" ${td.done ? 'checked' : ''} aria-label="Done" ${A('tdk' + td.id, () => H.commit(() => { td.done = !td.done; td.doneOn = td.done ? new Date().toLocaleDateString() : ''; }))}><span class="g" style="${td.done ? 'text-decoration:line-through;color:var(--mu)' : ''}">${esc(td.text)}${td.who ? ' <span style="color:var(--gold)">· ' + esc(td.who) + '</span>' : ''}</span><button class="mini" ${A('tdo' + td.id, () => openNotes(td.id))}>OPEN</button></div>`).join('') || '<div class="help">No tasks pinned here.</div>'}</div>
+      <div class="row" style="flex-wrap:nowrap"><input class="in" id="lmTask" placeholder="Add a task for this landmark…" aria-label="New task for this landmark"><button class="btn" ${A('lmTaskAdd', () => { const i = $('lmTask'); const tx = i.value.trim(); if (!tx) { i.focus(); return; } H.commit(() => S.todos.push({ id: newId('td'), text: tx, who: notesState.lastWho || '', done: false, added: new Date().toLocaleDateString(), pin: { lm: o.id } })); toast('Task added and pinned to ' + o.name + '.'); })} style="flex:none">ADD</button></div>`;
+    setTimeout(() => { const i = $('lmTask'); if (i) i.onkeydown = e => { if (e.key === 'Enter') acts.lmTaskAdd(); }; });
     h += `<div class="sec">Custom fields</div>${o.custom.map((cf, i) => `<div class="cust"><input placeholder="Field" value="${esc(cf.k)}" aria-label="Field name" ${B('ck' + i, v => { cf.k = v; })}><input placeholder="Value" value="${esc(cf.v)}" aria-label="Field value" ${B('cv' + i, v => { cf.v = v; })}><button class="x" aria-label="Remove field" ${A('cx' + i, () => H.commit(() => o.custom.splice(i, 1)))}>×</button></div>`).join('')}
       <button class="btn dash" ${A('cadd', () => H.commit(() => o.custom.push({ k: '', v: '' })))}>+ ADD FIELD</button>
       <div class="btns"><button class="btn" ${A('openl', () => openList(o.cat, o.id))}>OPEN IN ${esc(CAT_PLURAL[o.cat].toUpperCase())} LIST</button>${o.t ? `<button class="btn" ${A('ctr', () => T.panTo(G.center(o.t.c, o.t.r), 1.5))}>CENTER ON MAP</button><button class="btn" ${A('unpl', () => H.commit(() => { o.t = null; o.pts = null; if (o.place === 'area') o.place = 'point'; }))}>REMOVE FROM MAP</button>` : ''}<button class="btn dng" ${A('del', T.deleteSel)}>DELETE</button></div>`;
@@ -287,10 +291,11 @@ const UI = (() => {
   }
 
   /* ---------- notes & to-do panel ---------- */
-  const notesState = { open: false, filter: 'all' };
-  function openNotes() { notesState.open = true; renderNotes(); }
+  const notesState = { open: false, filter: 'all', hi: null };
+  function openNotes(hi) { notesState.open = true; notesState.hi = typeof hi === 'string' ? hi : null; if (notesState.hi) { const td = S.todos.find(t => t.id === notesState.hi); if (td && td.done && notesState.filter === 'open') notesState.filter = 'all'; if (td && !td.done && notesState.filter === 'done') notesState.filter = 'all'; } renderNotes(true); }
+  const PIN_SVG = '<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true" style="vertical-align:-1px"><path d="M2 11V1l8 3-8 3" fill="#F2C14E" stroke="#F2C14E" stroke-width="1.2" stroke-linejoin="round"/></svg>';
   function closeNotes() { notesState.open = false; $('notes').classList.remove('open'); }
-  function renderNotes() {
+  function renderNotes(scrollHi) {
     const el = $('notes'); el.classList.add('open');
     const f = notesState.filter, all = S.todos;
     const items = all.filter(t => f === 'all' || (f === 'open' ? !t.done : t.done));
@@ -302,12 +307,13 @@ const UI = (() => {
         <div class="sec" style="margin:0">To-do · ${openN} open${doneN ? ', ' + doneN + ' done' : ''}</div>
         <div class="row" style="flex-wrap:nowrap"><input class="in" id="tdText" placeholder="Add a task…" aria-label="New task"><input class="in" id="tdWho" placeholder="Who (optional)" aria-label="Who" style="width:130px;flex:none"><button class="btn pri" id="tdAdd" style="flex:none">ADD</button></div>
         <div class="chips">${[['all', 'All ' + all.length], ['open', 'Open ' + openN], ['done', 'Done ' + doneN]].map(([k, l]) => `<button class="chip" data-nf="${k}" aria-pressed="${f === k}">${esc(l.toUpperCase())}</button>`).join('')}${doneN ? '<button class="mini" id="tdClear" style="margin-left:auto">CLEAR DONE</button>' : ''}</div>
-        <div>${items.length ? items.map(t => `<div class="todo${t.done ? ' done' : ''}" data-id="${t.id}"><input type="checkbox" ${t.done ? 'checked' : ''} aria-label="Done"><div><textarea class="tt" rows="1" aria-label="Task">${esc(t.text)}</textarea><div class="mono" style="color:var(--mu);font-size:10.5px;padding-left:7px">${esc(t.added || '')}${t.doneOn ? ' · done ' + esc(t.doneOn) : ''}</div></div><input type="text" class="who" value="${esc(t.who || '')}" placeholder="Who" aria-label="Who"><button class="x" aria-label="Delete task">×</button></div>`).join('') : `<div class="empty" style="padding:10px 0">${all.length ? 'Nothing in this view.' : 'No tasks yet. Type one above and press Enter.'}</div>`}</div>
+        <div>${items.length ? items.map(t => `<div class="todo${t.done ? ' done' : ''}${notesState.hi === t.id ? ' hi' : ''}" data-id="${t.id}"><input type="checkbox" ${t.done ? 'checked' : ''} aria-label="Done"><div><textarea class="tt" rows="1" aria-label="Task">${esc(t.text)}</textarea><div class="mono" style="color:var(--mu);font-size:10.5px;padding-left:7px">${esc(t.added || '')}${t.doneOn ? ' · done ' + esc(t.doneOn) : ''} · ${t.pin ? `<button class="lnk" data-go title="Show on map">${PIN_SVG} ${esc(pinLabel(t))}</button> <button class="lnk" data-unpin>unpin</button>` : `<button class="lnk" data-pin>${PIN_SVG} pin to map</button>`}</div></div><input type="text" class="who" value="${esc(t.who || '')}" placeholder="Who" aria-label="Who"><button class="x" aria-label="Delete task">×</button></div>`).join('') : `<div class="empty" style="padding:10px 0">${all.length ? 'Nothing in this view.' : 'No tasks yet. Type one above and press Enter.'}</div>`}</div>
         <div class="sec" style="margin:8px 0 0">Notes</div>
         <textarea id="notesText" aria-label="Notes" placeholder="Longer notes for yourself or whoever works on the map next: lore, open questions, decisions, hand-off notes…">${esc(S.notes || '')}</textarea>
         <div class="help">${S.notesEdited ? 'Last edited ' + esc(S.notesEdited) + '. ' : ''}Notes and tasks are saved with the map: in autosave, in the project file and as a Notes sheet in the Excel export.</div>
       </div>`;
     const nb = el.querySelector('.body'); nb.scrollTop = keep;
+    if (scrollHi && notesState.hi) { const r = el.querySelector(`.todo[data-id="${notesState.hi}"]`); if (r) r.scrollIntoView({ block: 'center' }); }
     $('nclose').onclick = closeNotes;
     const add = () => { const tx = $('tdText').value.trim(); if (!tx) { $('tdText').focus(); return; } const who = $('tdWho').value.trim(); H.commit(() => S.todos.push({ id: newId('td'), text: tx, who, done: false, added: new Date().toLocaleDateString() })); notesState.lastWho = who; renderNotes(); $('tdText').focus(); };
     $('tdAdd').onclick = add; $('tdText').onkeydown = e => { if (e.key === 'Enter') add(); };
@@ -323,6 +329,12 @@ const UI = (() => {
       const fit = () => { tt.style.height = 'auto'; tt.style.height = tt.scrollHeight + 2 + 'px'; }; tt.oninput = fit; requestAnimationFrame(fit);
       who.onchange = () => H.commit(() => { t.who = who.value.trim(); });
       del.onclick = () => H.commit(() => { S.todos = S.todos.filter(x => x.id !== t.id); });
+      const go = row.querySelector('[data-go]'); if (go) go.onclick = () => { const p = pinTile(t); if (!p) { toast('That landmark is not on the map.'); return; } T.panTo(G.center(p.c, p.r), 1.5); if (t.pin.lm) { V.sel = { type: 'landmark', id: t.pin.lm }; refresh(); } };
+      const up = row.querySelector('[data-unpin]'); if (up) up.onclick = () => H.commit(() => { t.pin = null; });
+      const pn = row.querySelector('[data-pin]'); if (pn) pn.onclick = () => {
+        toast('Click a tile to pin “' + t.text.slice(0, 40) + '”. Esc cancels.');
+        V.pick = tile => { if (!D.inGrid(tile.c, tile.r)) { toast('That is outside the grid.'); return; } H.commit(() => { t.pin = { c: tile.c, r: tile.r }; }); toast('Pinned at ' + gxs(tile) + '.'); };
+      };
     });
     const ta = $('notesText');
     ta.onchange = () => H.commit(() => { S.notes = ta.value; S.notesEdited = new Date().toLocaleString(); });
@@ -335,6 +347,7 @@ const UI = (() => {
     if (!h || V.drag) { el.style.display = 'none'; return; }
     const lm = V.hoverLm && S.landmarks.find(l => l.id === V.hoverLm);
     let html = '';
+    if (V.hoverFlagIds) html += V.hoverFlagIds.map(id => S.todos.find(t => t.id === id)).filter(Boolean).map(t => `<div class="b" style="color:#F2C14E;white-space:normal;max-width:280px">☐ ${esc(t.text)}${t.who ? ' <span style="color:var(--mu)">· ' + esc(t.who) + '</span>' : ''}</div>`).join('') + '<div style="color:var(--mu)">Click to open in Notes</div>';
     if (lm) html = `<div class="b" style="color:${CAT_COL[lm.cat]}">${esc(lm.name)}</div>${esc(CAT_LABEL[lm.cat])} · ${esc(lm.sub)}<br>`;
     const ws = D.waterAt(h).map(id => (S.water.find(w => w.id === id) || {}).name).filter(Boolean);
     html += `HEX ${gxs(h)} · ${esc(D.biomeNames(h))}${ws.length ? ' · ' + esc(ws.join(', ')) : ''}`;
@@ -414,6 +427,7 @@ const UI = (() => {
     S.biomes.forEach(b => b.pts.forEach(mv));
     S.water.forEach(w => { (w.pts || []).forEach(mv); (w.cl || []).forEach(mv); });
     S.depthPts.forEach(mv);
+    (S.todos || []).forEach(td => { if (td.pin && !td.pin.lm) { td.pin.c += dc; td.pin.r += dr; } });
     S.landmarks.forEach(o => { if (o.t) { o.t.c += dc; o.t.r += dr; } if (o.pts) o.pts.forEach(mv); SEASONS.forEach(s => { if (o.seasons[s].pts) o.seasons[s].pts.forEach(mv); }); });
     S.origin.c += dc; S.origin.r += dr;
   }
@@ -486,5 +500,5 @@ const UI = (() => {
     const setM = () => { ib.style.display = mq.matches ? '' : 'none'; if (!mq.matches) $('insp').classList.remove('hide'); };
     mq.addEventListener('change', setM); setM(); ib.onclick = () => $('insp').classList.toggle('hide');
   }
-  return { init, refresh, tools, layers, tip, status, toast, openModal, closeModal, modalOpen, confirmDlg, openList, closeList, gridDialog, listsDialog, badgeSVG };
+  return { init, refresh, tools, layers, tip, status, toast, openNotes, openModal, closeModal, modalOpen, confirmDlg, openList, closeList, gridDialog, listsDialog, badgeSVG };
 })();

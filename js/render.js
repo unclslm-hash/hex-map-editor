@@ -1,10 +1,10 @@
 'use strict';
 /* Canvas renderer. draw() is shared by the live view and the PNG export. */
-const LAY = { grid: true, coords: true, water: true, biomes: true, landmarks: true, unknown: true };
+const LAY = { grid: true, coords: true, water: true, biomes: true, landmarks: true, unknown: true, tasks: true };
 const Rnd = (() => {
   const P = { bg: '#050C14', map: '#0A1622', cy: '#5EE6F0', tx: '#D6EEF5', mu: '#7FA3B5', water: '#6FC3FF', unk: '#121B24', unkQ: '#3B4B59', panel: '#0A1826', gold: '#F2C14E' };
   const hatchCache = new Map();
-  let iconHits = [];
+  let iconHits = [], flagHits = [];
 
   function polyPath(ctx, pts) { ctx.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y); ctx.closePath(); }
   function hexPath(ctx, c, r) { fastHex(ctx, c, r); }
@@ -346,6 +346,25 @@ const Rnd = (() => {
         iconHits.push({ id: it.lm.id, x: it.x, y: it.y, r: rad + 3 });
       }
     }
+    /* task pins: a small flag on each tile with open tasks */
+    flagHits = [];
+    if (L.tasks && !ex) {
+      const fl = new Map();
+      for (const td of S.todos || []) { if (td.done) continue; const t = pinTile(td); if (!t || !D.inGrid(t.c, t.r)) continue; const k = t.c + ',' + t.r; (fl.get(k) || fl.set(k, { t, ids: [] }).get(k)).ids.push(td.id); }
+      const fr = Math.max(7, Math.min(13, tw * 0.28));
+      for (const [, f] of fl) {
+        const p = G.center(f.t.c, f.t.r); const sx = (p.x - cam.x) * z + fr * 0.9, sy = (p.y - cam.y) * z - fr * 0.9;
+        if (sx < -30 || sy < -30 || sx > W + 30 || sy > H + 30) continue;
+        const hot = o.hoverFlag && o.hoverFlag === f.ids[0];
+        ctx.save(); ctx.translate(sx, sy); const k = hot ? 1.25 : 1; ctx.scale(k, k);
+        ctx.strokeStyle = '#050C14'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, fr); ctx.lineTo(0, -fr); ctx.stroke();
+        ctx.strokeStyle = P.gold; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(0, fr); ctx.lineTo(0, -fr); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, -fr); ctx.lineTo(fr * 1.2, -fr * 0.55); ctx.lineTo(0, -fr * 0.1); ctx.closePath(); ctx.fillStyle = P.gold; ctx.fill(); ctx.strokeStyle = '#050C14'; ctx.lineWidth = 1; ctx.stroke();
+        if (f.ids.length > 1) { ctx.fillStyle = '#050C14'; ctx.font = `700 ${Math.round(fr * 0.75)}px Inter, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(f.ids.length), fr * 0.45, -fr * 0.55); }
+        ctx.restore();
+        flagHits.push({ ids: f.ids, x: sx + fr * 0.4, y: sy - fr * 0.4, r: fr * 1.1 });
+      }
+    }
   }
-  return { draw, badge, glyph, hexA, waterPoly, speedAt, P, get iconHits() { return iconHits; } };
+  return { draw, badge, glyph, hexA, waterPoly, speedAt, P, get iconHits() { return iconHits; }, get flagHits() { return flagHits; } };
 })();

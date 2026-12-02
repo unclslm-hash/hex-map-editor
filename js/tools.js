@@ -3,7 +3,7 @@
 const V = {
   cam: { x: 0, y: 0, z: 1 }, tool: 'select', sel: null, hover: null, hoverLm: null, draft: null, cursor: null,
   snapOpt: { corner: true, mid: true, center: true }, lmCat: 'tower', lmPlace: 'point', lmRad: 2, depthStep: 2, season: 'all',
-  riverW: 6, bothBanks: false, ptMode: 'move', ghost: null, drag: null, space: false, mouse: { x: 0, y: 0 }, world: { x: 0, y: 0 }, target: null, hotHandle: null, pointers: new Map()
+  riverW: 6, bothBanks: false, ptMode: 'move', ghost: null, hoverFlag: null, drag: null, space: false, mouse: { x: 0, y: 0 }, world: { x: 0, y: 0 }, target: null, hotHandle: null, pointers: new Map()
 };
 const TOOL_INFO = {
   select: { label: 'Select', key: 'V' }, biome: { label: 'Biome', key: 'B' }, boundary: { label: 'Bounds', key: 'M' },
@@ -94,6 +94,7 @@ const T = (() => {
   }
   function hitTest(sx, sy) {
     const w = toWorld(sx, sy), z = V.cam.z;
+    const fh = Rnd.flagHits; for (let i = fh.length - 1; i >= 0; i--) if (Math.hypot(fh[i].x - sx, fh[i].y - sy) <= fh[i].r) return { type: 'flag', ids: fh[i].ids };
     const ih = Rnd.iconHits; for (let i = ih.length - 1; i >= 0; i--) if (Math.hypot(ih[i].x - sx, ih[i].y - sy) <= ih[i].r) return { type: 'landmark', id: ih[i].id };
     if (LAY.water) {
       for (const wv of S.water) if (wv.cl && wv.speeds) for (let k = 0; k < wv.speeds.length; k++) {
@@ -243,6 +244,7 @@ const T = (() => {
         V.hotHandle = V.drag.h; return;
       }
       const hit = hitTest(sx, sy);
+      if (hit && hit.type === 'flag') { UI.openNotes(hit.ids[0]); return; }
       if (hit) {
         V.sel = hit;
         if (hit.type === 'landmark' || hit.type === 'depth' || hit.type === 'speed') { H.begin(); V.drag = { kind: 'move', hit, sx, sy, moved: false, t0: G.tileAt(w.x, w.y) }; }
@@ -303,11 +305,13 @@ const T = (() => {
     const t = G.tileAt(w.x, w.y); V.hover = D.inGrid(t.c, t.r) ? t : null;
     let hl = null; const ih = Rnd.iconHits; for (let i = ih.length - 1; i >= 0; i--) if (Math.hypot(ih[i].x - sx, ih[i].y - sy) <= ih[i].r) { hl = ih[i].id; break; }
     V.hoverLm = hl;
+    let hf = null; const fh = Rnd.flagHits; for (let i = fh.length - 1; i >= 0; i--) if (Math.hypot(fh[i].x - sx, fh[i].y - sy) <= fh[i].r) { hf = fh[i].ids; break; }
+    V.hoverFlag = hf ? hf[0] : null; V.hoverFlagIds = hf;
     V.cursor = isDrawTool(V.tool) || V.tool === 'depth' ? snapW(w, ev) : null;
     V.hotHandle = V.tool === 'select' ? handleAt(sx, sy) : null;
     V.ghost = null;
     if (V.tool === 'select' && V.ptMode === 'add' && !(V.hotHandle && V.hotHandle.kind !== 'add')) { const e = nearestEdge(sx, sy); if (e) { const p = snapW(w, ev); V.ghost = { x: p.x, y: p.y }; } }
-    cv.style.cursor = V.space ? 'grab' : V.pick ? 'crosshair' : V.ghost ? 'copy' : hl || V.hotHandle ? 'pointer' : isDrawTool(V.tool) || ['depth', 'flow', 'landmark'].includes(V.tool) ? 'crosshair' : 'default';
+    cv.style.cursor = V.space ? 'grab' : V.pick ? 'crosshair' : V.ghost ? 'copy' : hf || hl || V.hotHandle ? 'pointer' : isDrawTool(V.tool) || ['depth', 'flow', 'landmark'].includes(V.tool) ? 'crosshair' : 'default';
     UI.tip(); requestDraw();
   }
   function onUp(ev) {

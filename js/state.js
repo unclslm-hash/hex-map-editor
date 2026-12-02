@@ -59,6 +59,17 @@ function newLandmark(cat, t) {
     seasons: { spring: { beh: '', pts: null }, summer: { beh: '', pts: null }, autumn: { beh: '', pts: null }, winter: { beh: '', pts: null } }
   };
 }
+/* where a pinned task sits: its own tile, or the tile of the landmark it is pinned to */
+function pinTile(td) {
+  if (!td || !td.pin) return null;
+  if (td.pin.lm) { const o = S.landmarks.find(l => l.id === td.pin.lm); return o && o.t ? o.t : null; }
+  return { c: td.pin.c, r: td.pin.r };
+}
+function pinLabel(td) {
+  if (!td || !td.pin) return '';
+  if (td.pin.lm) { const o = S.landmarks.find(l => l.id === td.pin.lm); return o ? o.name : 'deleted landmark'; }
+  return gxs(td.pin);
+}
 function findById(id) {
   return S.landmarks.find(o => o.id === id) || S.water.find(o => o.id === id) || S.biomes.find(o => o.id === id) || S.depthPts.find(o => o.id === id) || null;
 }
@@ -138,7 +149,8 @@ function sampleMap() {
   S.zoneNames = {};
   const td = (text, who, done) => S.todos.push({ id: newId('td'), text, who, done, added: new Date().toLocaleDateString() });
   td('Draw the real coastline as the map boundary', '', false);
-  td('Decide which eras the ruins belong to', '', false);
+  td('Decide which eras the ruins belong to', '', false); S.todos[S.todos.length - 1].pin = { lm: 'LM-0003' };
+  td('Check whether the Frost Shelf coast needs a harbour', '', false); S.todos[S.todos.length - 1].pin = { c: 90, r: 70 };
   td('Name the transition zone between the Steppe and the Wastes', '', true);
   S.notes = 'Sample notes. Use this space for longer thoughts about the map: lore, open questions, or hand-off notes for whoever works on it next.';
   return S;
