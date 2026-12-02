@@ -16,7 +16,7 @@ A browser-based map editor for a pointy-top hex grid (new maps start at 50 × 58
 - **Landmark list:** search and filter, and click a row to pan the map to it. Add landmarks to the list first and place them on the map later; a dot shows which are on the map (filled) and which are not placed yet (dashed).
 - **Export:** Excel (.xlsx), Godot data (.json) and PNG. **Import:** changes from Excel, matched by ID.
 - **Notes & to-do:** a Notes button in the top bar opens a to-do list (with who and dates) and a large notes box. Tasks can be pinned to a tile or a landmark; open pinned tasks show as yellow flags on the map. They are saved with the map and exported as a Notes sheet in Excel.
-- **Saving:** autosaves in your browser, and you can save or open a project file (`.hexmap.json`). Undo and redo.
+- **Saving:** autosaves in your browser, and you can save or open a project file (`.hexmap.json`). A reminder appears if you go too long without saving a project file. Undo and redo.
 
 ## Files
 

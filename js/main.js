@@ -17,7 +17,7 @@ function paint() {
   } catch (e) { console.error(e); }
 }
 function changed() {
-  D.dirty = true; T.validateSel(); scheduleAutosave();
+  D.dirty = true; T.validateSel(); scheduleAutosave(); if (typeof Backup !== 'undefined') Backup.edited();
   if (typeof UI !== 'undefined') UI.refresh();
   requestDraw();
 }

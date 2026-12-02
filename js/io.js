@@ -1,5 +1,34 @@
 'use strict';
 /* Saving, loading, Excel / Godot JSON / PNG export, Excel import. */
+/* Backup reminder: autosave only lives in this browser, so nudge toward a project file. */
+const Backup = (() => {
+  const KEY = 'snakerat.hexmap.backup.v1', SNOOZE = 30 * 60e3, AFTER_SAVE = 30 * 60e3, NEVER_SAVED = 20 * 60e3;
+  let st = { lastSave: null, edits: 0, firstEdit: null, snoozeUntil: 0 };
+  try { st = Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { }
+  const put = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { } };
+  function due() {
+    const now = Date.now(); if (!st.edits || now < st.snoozeUntil) return false;
+    if (!st.lastSave) return st.edits >= 25 || (st.firstEdit && now - st.firstEdit >= NEVER_SAVED);
+    return now - st.lastSave >= AFTER_SAVE || st.edits >= 75;
+  }
+  const ago = ms => { const m = Math.round(ms / 60e3); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
+  function show() {
+    const el = document.getElementById('backup'); if (!el) return;
+    if (!due()) { el.style.display = 'none'; return; }
+    const msg = st.lastSave ? `Your last project file is ${ago(Date.now() - st.lastSave)} old, and you've made ${st.edits} change${st.edits === 1 ? '' : 's'} since.` : `You haven't saved a project file yet (${st.edits} change${st.edits === 1 ? '' : 's'} so far).`;
+    el.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F2C14E" stroke-width="2" aria-hidden="true" style="flex:none"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg><div style="flex:1"><b>Back up your map.</b> ${msg} Autosave only lives in this browser.</div><button class="btn pri" id="bkSave">SAVE PROJECT FILE</button><button class="btn" id="bkLater">LATER</button>`;
+    el.style.display = 'flex'; const sn = document.getElementById('samplenote'); if (sn) sn.style.display = 'none';
+    document.getElementById('bkSave').onclick = () => IO.saveProject();
+    document.getElementById('bkLater').onclick = () => { st.snoozeUntil = Date.now() + SNOOZE; put(); show(); UI.toast('I’ll remind you again in 30 minutes.'); };
+  }
+  return {
+    edited() { st.edits++; if (!st.firstEdit) st.firstEdit = Date.now(); put(); show(); },
+    saved() { st.lastSave = Date.now(); st.edits = 0; st.firstEdit = null; st.snoozeUntil = 0; put(); show(); if (typeof UI !== 'undefined') UI.status(); },
+    show,
+    label() { return st.lastSave ? 'FILE SAVED ' + new Date(st.lastSave).toTimeString().slice(0, 5) + (st.edits ? ' · ' + st.edits + (st.edits === 1 ? ' CHANGE' : ' CHANGES') + ' SINCE' : '') : 'NO PROJECT FILE SAVED YET'; }
+  };
+})();
+setInterval(() => Backup.show(), 60e3);
 const IO = (() => {
   let DL = null;
   try { if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { DL = d; }).catch(() => { }); } catch (e) { }
@@ -16,13 +45,13 @@ const IO = (() => {
     } catch (e) { UI.toast('Downloads are not available in this view.'); return false; }
   }
   /* ---- project file ---- */
-  const saveProject = () => save(fname('.hexmap.json'), JSON.stringify(S));
+  const saveProject = async () => { const ok = await save(fname('.hexmap.json'), JSON.stringify(S)); if (ok) Backup.saved(); return ok; };
   function loadProject(file) {
     const fr = new FileReader();
     fr.onload = () => {
       try {
         const m = JSON.parse(fr.result); if (!m || m.v !== 1 || !Array.isArray(m.biomes)) throw new Error('bad');
-        H.begin(); S = upgrade(m); H.end(); V.sel = null; document.getElementById('samplenote').style.display = 'none'; T.fit(); UI.toast('Opened ' + file.name);
+        H.begin(); S = upgrade(m); H.end(); Backup.saved(); V.sel = null; document.getElementById('samplenote').style.display = 'none'; T.fit(); UI.toast('Opened ' + file.name);
       } catch (e) { UI.toast('That file is not a hex map project.'); }
     };
     fr.readAsText(file);

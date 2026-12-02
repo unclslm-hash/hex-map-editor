@@ -360,7 +360,7 @@ const UI = (() => {
   function status() {
     const z = Math.round(V.cam.z * 100); $('zoomlbl').textContent = z + '%';
     const h = V.hover;
-    $('status').innerHTML = `<span><b>${h ? 'HEX ' + gxs(h) : 'HEX —'}</b></span><span>${h ? esc(D.biomeNames(h).toUpperCase()) : ''}</span><span>ZOOM ${z}%</span><span>LABELS: ${LAY.coords ? (V.cam.z >= 3 ? 'ALL' : 'ON HOVER (ALL AT 300%)') : 'OFF'}</span><span>${(S.cols * S.rows).toLocaleString()} TILES · 0,0 = COL ${S.origin.c} ROW ${S.origin.r}</span><span>${lastSaved ? 'AUTOSAVED ' + lastSaved.toTimeString().slice(0, 5) : 'NOT AUTOSAVED'}</span>`;
+    $('status').innerHTML = `<span><b>${h ? 'HEX ' + gxs(h) : 'HEX —'}</b></span><span>${h ? esc(D.biomeNames(h).toUpperCase()) : ''}</span><span>ZOOM ${z}%</span><span>LABELS: ${LAY.coords ? (V.cam.z >= 3 ? 'ALL' : 'ON HOVER (ALL AT 300%)') : 'OFF'}</span><span>${(S.cols * S.rows).toLocaleString()} TILES · 0,0 = COL ${S.origin.c} ROW ${S.origin.r}</span><span>${lastSaved ? 'AUTOSAVED ' + lastSaved.toTimeString().slice(0, 5) : 'NOT AUTOSAVED'}</span><span>${typeof Backup !== 'undefined' ? Backup.label() : ''}</span>`;
   }
   function toast(msg) { const el = $('toast'); el.textContent = msg; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => { el.style.display = 'none'; }, 3800); }
 
