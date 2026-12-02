@@ -97,6 +97,20 @@ footer b{color:var(--cy);font-weight:400}
 /* landmark list drawer */
 #list{position:absolute;left:0;top:0;bottom:0;width:min(440px,100%);background:var(--panel);border-right:1px solid var(--bd2);display:none;flex-direction:column;z-index:4}
 #list.open{display:flex}
+#notes{position:absolute;right:0;top:0;bottom:0;width:min(460px,100%);background:var(--panel);border-left:1px solid var(--bd2);display:none;flex-direction:column;z-index:4}
+#notes.open{display:flex}
+#notes .hd{padding:14px;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:8px}
+#notes .body{overflow-y:auto;flex:1;padding:14px;display:flex;flex-direction:column;gap:12px}
+.todo{display:grid;grid-template-columns:24px minmax(0,1fr) 110px 32px;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--bd)}
+.todo input[type=checkbox]{width:18px;height:18px;accent-color:var(--cy)}
+.todo input[type=text],.todo textarea{background:transparent;border:1px solid transparent;color:var(--tx);padding:6px;font:14px/1.4 Inter,sans-serif;min-height:34px;width:100%}
+.todo textarea{resize:none;overflow:hidden;display:block}
+.todo input[type=text]:hover,.todo input[type=text]:focus,.todo textarea:hover,.todo textarea:focus{border-color:var(--bd);background:var(--bg)}
+.todo{align-items:start}.todo input[type=checkbox]{margin-top:8px}.todo .x{margin-top:2px}
+.todo.done .tt{color:var(--mu);text-decoration:line-through}
+.todo .who{font-size:12.5px;color:var(--gold)}
+.badge{display:inline-block;min-width:18px;padding:0 5px;margin-left:6px;background:var(--gold);color:#1A1205;font:700 11px/18px Inter,sans-serif;text-align:center;border-radius:9px}
+#notesText{min-height:260px;resize:vertical;background:var(--bg);border:1px solid var(--bd2);color:var(--tx);padding:10px;font:14px/1.55 Inter,sans-serif}
 #list .hd{padding:14px;border-bottom:1px solid var(--bd);display:flex;flex-direction:column;gap:10px}
 #list .tabs{display:flex;gap:4px;flex-wrap:wrap}
 #list .body{overflow-y:auto;flex:1}
@@ -142,6 +156,7 @@ table.t td,table.t th{border-bottom:1px solid var(--bd);padding:6px 4px;text-ali
   <div class="grp" id="layers" role="group" aria-label="Layers"></div>
   <div class="sp"></div>
   <div class="seg" role="group" aria-label="Symbol shape" style="border-color:var(--bd)"><button id="symC" title="Circle symbols">◯</button><button id="symH" title="Hexagon symbols">⬡</button></div>
+  <button class="hb" id="btnNotes" title="Notes and to-do list">NOTES</button>
   <button class="hb" id="btnList">LANDMARK LIST</button>
   <div class="zoom" id="zoomlbl">100%</div>
   <div class="grp"><button class="hb" id="btnUndo" title="Undo (Ctrl+Z)">UNDO</button><button class="hb" id="btnRedo" title="Redo (Ctrl+Shift+Z)">REDO</button></div>
@@ -162,6 +177,7 @@ table.t td,table.t th{border-bottom:1px solid var(--bd);padding:6px 4px;text-ali
     </div>
     <div id="samplenote">Sample map · File › New blank map to start fresh</div>
     <div id="list" aria-label="Landmark list"></div>
+    <div id="notes" aria-label="Notes and to-do list"></div>
     <div id="tip"></div>
     <div id="toast" role="status" aria-live="polite"></div>
   </div>
@@ -170,6 +186,7 @@ table.t td,table.t th{border-bottom:1px solid var(--bd);padding:6px 4px;text-ali
 <footer id="status"></footer>
 </div>
 <div class="menu" id="menuFile"></div>
+<div class="menu" id="menuLayers" role="dialog" aria-label="Layers"></div>
 <div class="menu" id="menuExport"></div>
 <div id="modal" role="dialog" aria-modal="true"><div class="box"><div class="mh"><span id="mTitle"></span><span class="sp"></span><button class="x" id="mClose" aria-label="Close" style="width:36px">×</button></div><div class="mb" id="mBody"></div><div class="mf" id="mFoot"></div></div></div>
 <input type="file" id="fileProject" accept=".json,application/json" hidden>

@@ -68,10 +68,19 @@ const UI = (() => {
     $('rail').querySelectorAll('.tool').forEach(b => b.addEventListener('click', () => T.setTool(b.dataset.t)));
     $('snapcard').style.display = T.isDrawTool(V.tool) || V.tool === 'depth' ? 'flex' : 'none';
   }
+  /* layers: one compact button with a checklist popover */
+  const LAYER_LIST = [['grid', 'Hex grid'], ['coords', 'Coordinate labels'], ['biomes', 'Biomes & zones'], ['unknown', 'Unknown tiles (?)'], ['water', 'Water & depth'], ['landmarks', 'Landmarks']];
   function layers() {
-    const L = [['grid', 'GRID'], ['coords', 'COORDS'], ['biomes', 'BIOMES'], ['unknown', 'UNKNOWN'], ['water', 'WATER'], ['landmarks', 'LANDMARKS']];
-    $('layers').innerHTML = L.map(([k, l]) => `<button class="pill" data-l="${k}" aria-pressed="${LAY[k]}">${l}</button>`).join('');
-    $('layers').querySelectorAll('.pill').forEach(b => b.addEventListener('click', () => { LAY[b.dataset.l] = !LAY[b.dataset.l]; layers(); requestDraw(); }));
+    const off = LAYER_LIST.filter(([k]) => !LAY[k]).length;
+    $('layers').innerHTML = `<button class="hb" id="btnLayers" aria-haspopup="true">LAYERS ▾${off ? `<span class="badge" style="background:var(--mu)" aria-label="${off} hidden">${off} OFF</span>` : ''}</button>`;
+    $('btnLayers').onclick = e => {
+      const m = $('menuLayers');
+      if (m.classList.contains('open')) { m.classList.remove('open'); return; }
+      m.innerHTML = '<div class="sec" style="padding:6px 10px 2px">Show on map</div>' + LAYER_LIST.map(([k, l]) => `<label style="display:flex;gap:10px;align-items:center;padding:8px 12px;cursor:pointer;font-size:13.5px"><input type="checkbox" data-l="${k}" ${LAY[k] ? 'checked' : ''}>${l}</label>`).join('');
+      m.querySelectorAll('[data-l]').forEach(cb => cb.onchange = () => { LAY[cb.dataset.l] = cb.checked; requestDraw(); status(); const btn = $('btnLayers'); const n = LAYER_LIST.filter(([k]) => !LAY[k]).length; btn.innerHTML = 'LAYERS ▾' + (n ? `<span class="badge" style="background:var(--mu)">${n} OFF</span>` : ''); });
+      const r = e.currentTarget.getBoundingClientRect(); m.style.top = (r.bottom + 4) + 'px'; m.style.left = Math.max(8, r.left) + 'px'; m.classList.add('open');
+      setTimeout(() => { const offf = ev => { if (!m.contains(ev.target) && ev.target.id !== 'btnLayers') { m.classList.remove('open'); document.removeEventListener('pointerdown', offf); } }; document.addEventListener('pointerdown', offf); });
+    };
   }
 
   /* ---------- inspector ---------- */
@@ -89,6 +98,8 @@ const UI = (() => {
     if (document.activeElement !== $('mapname')) $('mapname').value = S.name;
     $('symC').setAttribute('aria-pressed', S.symbol !== 'hex'); $('symH').setAttribute('aria-pressed', S.symbol === 'hex');
     if (listState.open) renderList();
+    if (notesState.open && !(document.activeElement && document.activeElement.id === 'notesText')) renderNotes();
+    const openTodos = S.todos.filter(t => !t.done).length; $('btnNotes').innerHTML = 'NOTES' + (openTodos ? `<span class="badge" aria-label="${openTodos} open tasks">${openTodos}</span>` : '');
     status();
   }
   function toolBlock() {
@@ -275,6 +286,49 @@ const UI = (() => {
     if (scroll && ls.hi) { const tr = el.querySelector(`tr[data-id="${ls.hi}"]`); if (tr) tr.scrollIntoView({ block: 'center' }); }
   }
 
+  /* ---------- notes & to-do panel ---------- */
+  const notesState = { open: false, filter: 'all' };
+  function openNotes() { notesState.open = true; renderNotes(); }
+  function closeNotes() { notesState.open = false; $('notes').classList.remove('open'); }
+  function renderNotes() {
+    const el = $('notes'); el.classList.add('open');
+    const f = notesState.filter, all = S.todos;
+    const items = all.filter(t => f === 'all' || (f === 'open' ? !t.done : t.done));
+    const openN = all.filter(t => !t.done).length, doneN = all.length - openN;
+    const ae = document.activeElement; const focusId = ae && el.contains(ae) ? ae.id : null;
+    const bodyEl = el.querySelector('.body'); const keep = bodyEl ? bodyEl.scrollTop : 0;
+    el.innerHTML = `<div class="hd"><div class="ttl" style="flex:1">Notes &amp; to-do</div><button class="x" id="nclose" aria-label="Close notes" style="width:36px">×</button></div>
+      <div class="body">
+        <div class="sec" style="margin:0">To-do · ${openN} open${doneN ? ', ' + doneN + ' done' : ''}</div>
+        <div class="row" style="flex-wrap:nowrap"><input class="in" id="tdText" placeholder="Add a task…" aria-label="New task"><input class="in" id="tdWho" placeholder="Who (optional)" aria-label="Who" style="width:130px;flex:none"><button class="btn pri" id="tdAdd" style="flex:none">ADD</button></div>
+        <div class="chips">${[['all', 'All ' + all.length], ['open', 'Open ' + openN], ['done', 'Done ' + doneN]].map(([k, l]) => `<button class="chip" data-nf="${k}" aria-pressed="${f === k}">${esc(l.toUpperCase())}</button>`).join('')}${doneN ? '<button class="mini" id="tdClear" style="margin-left:auto">CLEAR DONE</button>' : ''}</div>
+        <div>${items.length ? items.map(t => `<div class="todo${t.done ? ' done' : ''}" data-id="${t.id}"><input type="checkbox" ${t.done ? 'checked' : ''} aria-label="Done"><div><textarea class="tt" rows="1" aria-label="Task">${esc(t.text)}</textarea><div class="mono" style="color:var(--mu);font-size:10.5px;padding-left:7px">${esc(t.added || '')}${t.doneOn ? ' · done ' + esc(t.doneOn) : ''}</div></div><input type="text" class="who" value="${esc(t.who || '')}" placeholder="Who" aria-label="Who"><button class="x" aria-label="Delete task">×</button></div>`).join('') : `<div class="empty" style="padding:10px 0">${all.length ? 'Nothing in this view.' : 'No tasks yet. Type one above and press Enter.'}</div>`}</div>
+        <div class="sec" style="margin:8px 0 0">Notes</div>
+        <textarea id="notesText" aria-label="Notes" placeholder="Longer notes for yourself or whoever works on the map next: lore, open questions, decisions, hand-off notes…">${esc(S.notes || '')}</textarea>
+        <div class="help">${S.notesEdited ? 'Last edited ' + esc(S.notesEdited) + '. ' : ''}Notes and tasks are saved with the map: in autosave, in the project file and as a Notes sheet in the Excel export.</div>
+      </div>`;
+    const nb = el.querySelector('.body'); nb.scrollTop = keep;
+    $('nclose').onclick = closeNotes;
+    const add = () => { const tx = $('tdText').value.trim(); if (!tx) { $('tdText').focus(); return; } const who = $('tdWho').value.trim(); H.commit(() => S.todos.push({ id: newId('td'), text: tx, who, done: false, added: new Date().toLocaleDateString() })); notesState.lastWho = who; renderNotes(); $('tdText').focus(); };
+    $('tdAdd').onclick = add; $('tdText').onkeydown = e => { if (e.key === 'Enter') add(); };
+    if (notesState.lastWho) $('tdWho').value = notesState.lastWho;
+    el.querySelectorAll('[data-nf]').forEach(b => b.onclick = () => { notesState.filter = b.dataset.nf; renderNotes(); });
+    const clr = $('tdClear'); if (clr) clr.onclick = () => H.commit(() => { S.todos = S.todos.filter(t => !t.done); });
+    el.querySelectorAll('.todo').forEach(row => {
+      const t = S.todos.find(x => x.id === row.dataset.id); if (!t) return;
+      const [cb, tt, who, del] = [row.querySelector('[type=checkbox]'), row.querySelector('.tt'), row.querySelector('.who'), row.querySelector('.x')];
+      cb.onchange = () => H.commit(() => { t.done = cb.checked; t.doneOn = cb.checked ? new Date().toLocaleDateString() : ''; });
+      tt.onchange = () => { const v = tt.value.trim(); if (v) H.commit(() => { t.text = v; }); else tt.value = t.text; };
+      tt.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); tt.blur(); } };
+      const fit = () => { tt.style.height = 'auto'; tt.style.height = tt.scrollHeight + 2 + 'px'; }; tt.oninput = fit; requestAnimationFrame(fit);
+      who.onchange = () => H.commit(() => { t.who = who.value.trim(); });
+      del.onclick = () => H.commit(() => { S.todos = S.todos.filter(x => x.id !== t.id); });
+    });
+    const ta = $('notesText');
+    ta.onchange = () => H.commit(() => { S.notes = ta.value; S.notesEdited = new Date().toLocaleString(); });
+    if (focusId && $(focusId)) $(focusId).focus();
+  }
+
   /* ---------- tooltip, status, toast ---------- */
   function tip() {
     const el = $('tip'); const h = V.hover;
@@ -411,6 +465,7 @@ const UI = (() => {
     $('btnUndo').onclick = () => H.doUndo(); $('btnRedo').onclick = () => H.doRedo();
     $('symC').onclick = () => H.commit(() => { S.symbol = 'circle'; }); $('symH').onclick = () => H.commit(() => { S.symbol = 'hex'; });
     $('btnList').onclick = () => listState.open ? closeList() : openList('all');
+    $('btnNotes').onclick = () => notesState.open ? closeNotes() : openNotes();
     $('mClose').onclick = closeModal; $('modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
     $('snC').onchange = e => { V.snapOpt.corner = e.target.checked; requestDraw(); };
     $('snM').onchange = e => { V.snapOpt.mid = e.target.checked; requestDraw(); };
@@ -418,7 +473,7 @@ const UI = (() => {
     $('btnFile').onclick = e => menu('menuFile', e.currentTarget, [
       ['Save project file (Ctrl+S)', IO.saveProject], ['Open project file…', () => $('fileProject').click()], '-',
       ['Import changes from Excel…', () => $('fileXlsx').click()], '-',
-      ['Grid & origin…', gridDialog], ['Lists & depth steps…', () => listsDialog('times')], '-',
+      ['Grid & origin…', gridDialog], ['Lists & depth steps…', () => listsDialog('times')], ['Notes & to-do', openNotes], '-',
       ['New blank map', () => confirmDlg('NEW BLANK MAP', 'This clears the current map. You can still undo it with Ctrl+Z, and the autosave will be replaced.', 'CLEAR MAP', () => { H.commit(() => { const keep = { lists: S.lists, depthSteps: S.depthSteps, symbol: S.symbol }; S = Object.assign(blankMap(), keep); }); V.sel = null; $('samplenote').style.display = 'none'; T.fit(); })],
       ['Load the sample map', () => confirmDlg('LOAD SAMPLE MAP', 'This replaces the current map with the sample. You can undo it with Ctrl+Z.', 'LOAD SAMPLE', () => { H.begin(); sampleMap(); H.end(); V.sel = null; T.fit(); })]
     ]);

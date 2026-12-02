@@ -39,14 +39,15 @@ function blankMap() {
       { label: 'Deep, needs diving gear', color: '#0D3568' }
     ],
     lists: defaultLists(),
-    nextId: { lm: 1, wb: 1, bi: 1, dp: 1 },
+    notes: '', notesEdited: '', todos: [],
+    nextId: { lm: 1, wb: 1, bi: 1, dp: 1, td: 1 },
     symbol: 'circle'
   };
 }
 let S = blankMap();
 
 function newId(kind) {
-  const pre = { lm: 'LM', wb: 'WB', bi: 'BI', dp: 'DP' }[kind];
+  const pre = { lm: 'LM', wb: 'WB', bi: 'BI', dp: 'DP', td: 'TD' }[kind];
   const n = S.nextId[kind]++; return pre + '-' + String(n).padStart(4, '0');
 }
 function newLandmark(cat, t) {
@@ -94,6 +95,7 @@ function upgrade(m) {
   const b = blankMap();
   for (const k of Object.keys(b)) if (m[k] === undefined) m[k] = b[k];
   m.lists = Object.assign(defaultLists(), m.lists || {});
+  m.nextId = Object.assign({ lm: 1, wb: 1, bi: 1, dp: 1, td: 1 }, m.nextId || {});
   for (const c of CATS) if (!m.lists.subtypes[c]) m.lists.subtypes[c] = defaultLists().subtypes[c] || [];
   for (const o of m.landmarks || []) { if (!o.bloom) o.bloom = []; if (!o.crop) o.crop = { plant: [], harvest: [] }; }
   return m;
@@ -134,5 +136,10 @@ function sampleMap() {
   lm('crop', [40, 76], { name: 'Wild sunplum grove', sub: 'Fruit', place: 'radius', rad: 1, crop: { plant: ['spring'], harvest: ['autumn'] }, notes: 'Cuttings grow well in a garden plot.' });
   lm('arch', [20, 30], { name: 'Steppe dig 1', sub: 'Dig site', era: 'First Builders', notes: 'Half-buried wall segment.' });
   S.zoneNames = {};
+  const td = (text, who, done) => S.todos.push({ id: newId('td'), text, who, done, added: new Date().toLocaleDateString() });
+  td('Draw the real coastline as the map boundary', '', false);
+  td('Decide which eras the ruins belong to', '', false);
+  td('Name the transition zone between the Steppe and the Wastes', '', true);
+  S.notes = 'Sample notes. Use this space for longer thoughts about the map: lore, open questions, or hand-off notes for whoever works on it next.';
   return S;
 }

@@ -76,6 +76,7 @@ const IO = (() => {
       { name: 'Biomes', rows: [['ID', 'Name', 'Colour', 'Tiles touched', 'Notes'], ...BR], widths: [10, 22, 10, 12, 40] },
       { name: 'Transition Zones', rows: [['Zone key', 'Nickname', 'Biomes', 'Biome IDs', 'Tiles'], ...ZR], widths: [24, 24, 36, 24, 8] },
       { name: 'Tiles', rows: [['X', 'Y', 'Grid col', 'Grid row', 'In boundary', 'Biomes', 'Transition zone', 'Water', 'Depth step', 'Landmarks'], ...TR], widths: [6, 6, 8, 8, 10, 30, 26, 22, 10, 24] },
+      { name: 'Notes', rows: [['Done', 'Task', 'Who', 'Added', 'Done on'], ...S.todos.map(t => [t.done ? 'Yes' : 'No', t.text, t.who || '', t.added || '', t.doneOn || '']), [], ['Notes'], [S.notes || ''], S.notesEdited ? ['Last edited ' + S.notesEdited] : []], widths: [8, 60, 16, 14, 14] },
       { name: 'Map', rows: MR, widths: [24, 70] }
     ]);
     return save(fname('.xlsx'), bytes);
