@@ -17,13 +17,14 @@ function paint() {
   } catch (e) { console.error(e); }
 }
 function changed() {
-  D.dirty = true; T.validateSel(); scheduleAutosave(); if (typeof Backup !== 'undefined') Backup.edited();
+  applyCatNames(); D.dirty = true; T.validateSel(); scheduleAutosave(); if (typeof Backup !== 'undefined') Backup.edited();
   if (typeof UI !== 'undefined') UI.refresh();
   requestDraw();
 }
 {
   const fresh = !loadAutosave();
   if (fresh) sampleMap();
+  applyCatNames();
   H.reset();
   UI.init();
   T.init(document.getElementById('cv'));

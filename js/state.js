@@ -9,6 +9,16 @@ const CAT_SHORT = { animal: 'Animal', fish: 'Fish', flower: 'Flower', crop: 'Fru
 const CAT_PLURAL = { animal: 'Land animals', fish: 'Fish', flower: 'Flowers', crop: 'Fruits & vegetables', arch: 'Archaeology sites', tower: 'Towers', sat: 'Fallen satellites', civ: 'Ancient civilization' };
 const CAT_COL = { animal: '#8FD16A', fish: '#6FC3FF', flower: '#F28FC0', crop: '#F0735A', arch: '#D9A866', tower: '#5EE6F0', sat: '#F2C14E', civ: '#C792EA' };
 const BIOME_COLORS = ['#3FB8A0', '#E0833A', '#7BC24A', '#9CC8FF', '#B39A6B', '#D86FA8', '#C9C35A', '#7E8CE0', '#E05A5A', '#5AC7C7'];
+const DEF_LABEL = Object.assign({}, CAT_LABEL), DEF_PLURAL = Object.assign({}, CAT_PLURAL), DEF_SHORT = Object.assign({}, CAT_SHORT);
+/* the user can rename categories; the built-in names stay as fallbacks */
+function applyCatNames() {
+  for (const c of CATS) {
+    const o = (S.catNames || {})[c] || {};
+    CAT_LABEL[c] = (o.one || '').trim() || DEF_LABEL[c];
+    CAT_PLURAL[c] = (o.many || '').trim() || DEF_PLURAL[c];
+    CAT_SHORT[c] = (o.one || '').trim() ? (o.one.trim().length > 13 ? o.one.trim().slice(0, 12) + '…' : o.one.trim()) : DEF_SHORT[c];
+  }
+}
 const AUTOSAVE_KEY = 'snakerat.hexmap.autosave.v1';
 
 function defaultLists() {
@@ -16,6 +26,7 @@ function defaultLists() {
     times: ['Dawn', 'Day', 'Dusk', 'Night'],
     weather: ['Clear', 'Cloudy', 'Rain', 'Storm', 'Fog', 'Snow'],
     eras: ['First Builders', 'Second Ascendancy', 'The Fall', 'Present day'],
+    subIcons: JSON.parse(JSON.stringify(DEFAULT_SUB_ICONS)),
     subtypes: {
       animal: ['Grazer', 'Predator', 'Scavenger', 'Flyer'],
       fish: ['Lake species', 'River species', 'Pond species'],
@@ -39,7 +50,7 @@ function blankMap() {
       { label: 'Deep, needs diving gear', color: '#0D3568' }
     ],
     lists: defaultLists(),
-    notes: '', notesEdited: '', todos: [],
+    notes: '', notesEdited: '', todos: [], catNames: {},
     nextId: { lm: 1, wb: 1, bi: 1, dp: 1, td: 1 },
     symbol: 'circle'
   };
@@ -124,6 +135,8 @@ function upgrade(m) {
   m.lists = Object.assign(defaultLists(), m.lists || {});
   m.nextId = Object.assign({ lm: 1, wb: 1, bi: 1, dp: 1, td: 1 }, m.nextId || {});
   for (const c of CATS) if (!m.lists.subtypes[c]) m.lists.subtypes[c] = defaultLists().subtypes[c] || [];
+  m.lists.subIcons = m.lists.subIcons || {}; for (const c of CATS) if (!m.lists.subIcons[c]) m.lists.subIcons[c] = Object.assign({}, DEFAULT_SUB_ICONS[c] || {});
+  m.catNames = m.catNames || {};
   for (const o of m.landmarks || []) { if (!o.bloom) o.bloom = []; if (!o.crop) o.crop = { plant: [], harvest: [] }; }
   return m;
 }

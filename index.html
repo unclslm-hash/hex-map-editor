@@ -150,6 +150,12 @@ table.t{border-collapse:collapse;font-size:13px;width:100%}
 table.t td,table.t th{border-bottom:1px solid var(--bd);padding:6px 4px;text-align:left}
 .tabs2{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--bd);padding-bottom:10px}
 .ledit>div{display:grid;grid-template-columns:minmax(0,1fr) 34px 34px 34px;gap:6px;margin-bottom:6px}
+.ledit.subs>div{grid-template-columns:minmax(0,1fr) auto 34px 34px 34px;align-items:center}
+.ipick{display:flex;gap:3px}
+.ipick button{width:36px;height:36px;padding:0;display:flex;align-items:center;justify-content:center}
+.ipick button[aria-pressed=true]{border-color:var(--cy);background:var(--cy2)}
+.ledit.cats>div{grid-template-columns:32px minmax(0,1fr) minmax(0,1fr) 64px;align-items:center}
+.ledit.cats .x{font:700 11px Rajdhani,sans-serif;letter-spacing:1px}
 .ledit.steps2>div{grid-template-columns:44px minmax(0,1fr) 46px 34px}
 .ledit input[type=text]{background:var(--bg);border:1px solid var(--bd);color:var(--tx);padding:7px 8px;min-height:36px;font-size:14px}
 .ledit input[type=color]{width:46px;height:36px;padding:0;border:1px solid var(--bd);background:var(--bg)}
@@ -205,6 +211,7 @@ table.t td,table.t th{border-bottom:1px solid var(--bd);padding:6px 4px;text-ali
 <input type="file" id="fileProject" accept=".json,application/json" hidden>
 <input type="file" id="fileXlsx" accept=".xlsx" hidden>
 <script src="js/geo.js"></script>
+<script src="js/glyphs.js"></script>
 <script src="js/state.js"></script>
 <script src="js/derived.js"></script>
 <script src="js/render.js"></script>

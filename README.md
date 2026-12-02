@@ -12,7 +12,7 @@ A browser-based map editor for a pointy-top hex grid (new maps start at 50 × 58
 - **Biomes:** shapes that snap to hex corners, edge midpoints and centers. Move, add or delete points on any outline or river with the Edit points control. Where up to 3 biomes overlap, the editor creates a striped transition zone you can give a nickname. Tiles with no biome are drawn in gray with a "?".
 - **Map boundary:** one outline for the playable area.
 - **Water:** lakes and ponds, rivers drawn by their center line with banks you can drag on each side, a tool to split water into lake / pond / river parts, stepped depth shading with your own step meanings, and flow speed points.
-- **Landmarks:** land animals, fish, flowers, fruits & vegetables, towers, fallen satellites, ancient civilization sites and archaeology sites. Each can be placed as a point, a radius or a drawn area. Land animals have a den and a roaming range for each season; fish have season, time-of-day and weather spawn rules; ruins and archaeology sites have an era; flowers have bloom seasons; fruits & vegetables have planting and harvest seasons. Custom fields on any landmark.
+- **Landmarks:** land animals, fish, flowers, fruits & vegetables, towers, fallen satellites, ancient civilization sites and archaeology sites. Each can be placed as a point, a radius or a drawn area. Land animals have a den and a roaming range for each season; fish have season, time-of-day and weather spawn rules; ruins and archaeology sites have an era; flowers have bloom seasons; fruits & vegetables have planting and harvest seasons. Each type has 5 symbols, and every subtype can be assigned one of them (File → Landmark types & icons); the types themselves can be renamed there too. Custom fields on any landmark.
 - **Condition preview:** pick a season, time of day and weather to see which fish spawn, which flowers bloom, which crops to plant or harvest, and where each herd roams.
 - **Map health check:** a Check button lists loose ends (no boundary, unknown tiles, unplaced or incomplete landmarks, unnamed biomes and zones, water without depth points, open tasks); click one to jump to it.
 - **Landmark list:** search and filter, and click a row to pan the map to it. Add landmarks to the list first and place them on the map later; a dot shows which are on the map (filled) and which are not placed yet (dashed).
@@ -25,6 +25,7 @@ A browser-based map editor for a pointy-top hex grid (new maps start at 50 × 58
 | File | Purpose |
 | --- | --- |
 | `index.html` | Page layout and styles |
+| `js/glyphs.js` | The 40 landmark symbols (5 per type) and default subtype icons |
 | `js/geo.js` | Hex math: tile centers, snapping, neighbours, polygon helpers |
 | `js/state.js` | Map data, undo/redo, autosave, sample map |
 | `js/derived.js` | Per-tile facts: biomes, zones, water, depth, boundary |

@@ -84,19 +84,9 @@ const Rnd = (() => {
     pat.setTransform(new DOMMatrix().scaleSelf(G.TW / cv.width, 3 * G.R / cv.height));
     return pat;
   }
-  function glyph(ctx, cat, k) {
-    ctx.save(); ctx.scale(k, k); ctx.beginPath(); ctx.lineWidth = 1.35; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    switch (cat) {
-      case 'tower': ctx.moveTo(-2, 6); ctx.lineTo(0, -6); ctx.lineTo(2, 6); ctx.moveTo(-4, 6); ctx.lineTo(4, 6); ctx.moveTo(-3, -1); ctx.lineTo(3, -1); break;
-      case 'sat': ctx.rotate(-Math.PI / 6); ctx.rect(-2.5, -2.5, 5, 5); ctx.rect(-8, -1.8, 4, 3.6); ctx.rect(4, -1.8, 4, 3.6); break;
-      case 'civ': ctx.moveTo(-4.5, 5); ctx.lineTo(-4.5, 0); ctx.moveTo(0, 5); ctx.lineTo(0, 0); ctx.moveTo(4.5, 5); ctx.lineTo(4.5, 0); ctx.moveTo(-6, 5); ctx.lineTo(6, 5); ctx.moveTo(-6, 0); ctx.lineTo(6, 0); ctx.lineTo(0, -5); ctx.closePath(); break;
-      case 'animal': ctx.moveTo(2.8, 2.5); ctx.arc(0, 2.5, 2.8, 0, Math.PI * 2); for (const [x, y] of [[-4.2, -1.5], [-1.5, -4.5], [1.5, -4.5], [4.2, -1.5]]) { ctx.moveTo(x + 1.2, y); ctx.arc(x, y, 1.2, 0, Math.PI * 2); } break;
-      case 'flower': ctx.moveTo(1.6, 0); ctx.arc(0, 0, 1.6, 0, Math.PI * 2); for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * Math.PI * 2 / 5, x = Math.cos(a) * 4, y = Math.sin(a) * 4; ctx.moveTo(x + 2.3, y); ctx.arc(x, y, 2.3, 0, Math.PI * 2); } break;
-      case 'crop': ctx.moveTo(0, -2.5); ctx.bezierCurveTo(-3, -5, -7, -3, -6.5, 1); ctx.bezierCurveTo(-6, 5, -3, 7.5, 0, 6); ctx.bezierCurveTo(3, 7.5, 6, 5, 6.5, 1); ctx.bezierCurveTo(7, -3, 3, -5, 0, -2.5); ctx.closePath(); ctx.moveTo(0, -2.5); ctx.lineTo(0.6, -6.2); ctx.moveTo(0.6, -5.2); ctx.quadraticCurveTo(3.5, -7.6, 5.2, -5.6); ctx.quadraticCurveTo(2.6, -4.2, 0.6, -5.2); break;
-      case 'arch': ctx.moveTo(-5, 6); ctx.lineTo(3.2, -4.6); ctx.moveTo(-2, -6.2); ctx.quadraticCurveTo(5, -6.5, 6.5, 0.5); break;
-      case 'fish': ctx.moveTo(-6, 0); ctx.quadraticCurveTo(-1, -5, 4, 0); ctx.quadraticCurveTo(-1, 5, -6, 0); ctx.closePath(); ctx.moveTo(4, 0); ctx.lineTo(7, -3); ctx.lineTo(7, 3); ctx.closePath(); break;
-    }
-    ctx.stroke(); ctx.restore();
+  function glyph(ctx, cat, k, idx) {
+    ctx.save(); ctx.scale(k, k); ctx.lineWidth = 1.35; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.stroke(glyphPath(cat, idx || 0)); ctx.restore();
   }
   function shapePath(ctx, shape, rad) {
     ctx.beginPath();
@@ -104,7 +94,7 @@ const Rnd = (() => {
     else ctx.arc(0, 0, rad, 0, Math.PI * 2);
   }
   /* A landmark badge in screen pixels. state: '' | 'hover' | 'sel' */
-  function badge(ctx, cat, x, y, rad, shape, state) {
+  function badge(ctx, cat, x, y, rad, shape, state, idx) {
     const col = CAT_COL[cat];
     ctx.save(); ctx.translate(x, y);
     if (state === 'hover') {
@@ -113,7 +103,7 @@ const Rnd = (() => {
     }
     if (state === 'sel') { ctx.setLineDash([4, 3]); ctx.lineWidth = 1.6; ctx.strokeStyle = col; shapePath(ctx, shape, rad * 1.55); ctx.stroke(); ctx.setLineDash([]); }
     shapePath(ctx, shape, rad); ctx.fillStyle = P.bg; ctx.fill(); ctx.lineWidth = state ? 2 : 1.4; ctx.strokeStyle = col; ctx.stroke();
-    ctx.strokeStyle = col; glyph(ctx, cat, rad / 9 * 0.85);
+    ctx.strokeStyle = col; glyph(ctx, cat, rad / 9 * 0.85, idx);
     ctx.restore();
   }
   function speedAt(w, s) {
@@ -347,7 +337,7 @@ const Rnd = (() => {
         const cd = o.cond ? lmCondition(it.lm, o.cond) : null;
         if (cd && cd.state === 'on' && !st) { ctx.beginPath(); ctx.arc(it.x, it.y, rad * 1.6, 0, Math.PI * 2); ctx.fillStyle = hexA(CAT_COL[it.lm.cat], 0.22); ctx.fill(); }
         ctx.globalAlpha = cd && !st ? (cd.state === 'off' ? 0.22 : cd.state === 'static' ? 0.45 : 1) : 1;
-        badge(ctx, it.lm.cat, it.x, it.y, st === 'hover' ? rad * 1.15 : rad, S.symbol, st);
+        badge(ctx, it.lm.cat, it.x, it.y, st === 'hover' ? rad * 1.15 : rad, S.symbol, st, iconIdx(it.lm));
         ctx.globalAlpha = 1;
         if (cd && cd.state === 'on' && cd.tag && !ex && z >= 0.45) { const tg = cd.tag.length > 34 ? cd.tag.slice(0, 33) + '…' : cd.tag; ctx.font = '700 10.5px Rajdhani, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; const wd = ctx.measureText(tg).width; ctx.fillStyle = 'rgba(5,12,20,0.85)'; ctx.fillRect(it.x - wd / 2 - 4, it.y + rad + 3, wd + 8, 14); ctx.fillStyle = CAT_COL[it.lm.cat]; ctx.fillText(tg, it.x, it.y + rad + 5); }
         if (!ex && (z >= 2.5 || st)) { ctx.font = '600 12px Rajdhani, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(5,12,20,0.7)'; const wd = ctx.measureText(it.lm.name).width; ctx.fillRect(it.x + rad + 4, it.y - 8, wd + 8, 16); ctx.fillStyle = CAT_COL[it.lm.cat]; ctx.fillText(it.lm.name, it.x + rad + 8, it.y + 0.5); }

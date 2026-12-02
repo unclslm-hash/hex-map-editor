@@ -2,20 +2,10 @@
 /* Inspector, tool rail, top bar, landmark list, dialogs. */
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = id => document.getElementById(id);
-const GLYPH_SVG = {
-  tower: '<path d="M-2,6 L0,-6 L2,6 M-4,6 H4 M-3,-1 H3"/>',
-  sat: '<g transform="rotate(-30)"><rect x="-2.5" y="-2.5" width="5" height="5"/><rect x="-8" y="-1.8" width="4" height="3.6"/><rect x="4" y="-1.8" width="4" height="3.6"/></g>',
-  civ: '<path d="M-4.5,5 V0 M0,5 V0 M4.5,5 V0 M-6,5 H6 M-6,0 H6 L0,-5 Z"/>',
-  animal: '<circle cx="0" cy="2.5" r="2.8"/><circle cx="-4.2" cy="-1.5" r="1.2"/><circle cx="-1.5" cy="-4.5" r="1.2"/><circle cx="1.5" cy="-4.5" r="1.2"/><circle cx="4.2" cy="-1.5" r="1.2"/>',
-  fish: '<path d="M-6,0 Q-1,-5 4,0 Q-1,5 -6,0 Z M4,0 L7,-3 L7,3 Z"/>',
-  flower: '<circle r="1.6"/><circle cx="0" cy="-4" r="2.3"/><circle cx="3.8" cy="-1.24" r="2.3"/><circle cx="2.35" cy="3.24" r="2.3"/><circle cx="-2.35" cy="3.24" r="2.3"/><circle cx="-3.8" cy="-1.24" r="2.3"/>',
-  arch: '<path d="M-5,6 L3.2,-4.6 M-2,-6.2 Q5,-6.5 6.5,0.5"/>',
-  crop: '<path d="M0,-2.5 C-3,-5 -7,-3 -6.5,1 C-6,5 -3,7.5 0,6 C3,7.5 6,5 6.5,1 C7,-3 3,-5 0,-2.5 Z M0,-2.5 L0.6,-6.2 M0.6,-5.2 Q3.5,-7.6 5.2,-5.6 Q2.6,-4.2 0.6,-5.2 Z"/>'
-};
-function badgeSVG(cat, size) {
+function badgeSVG(cat, size, idx) {
   const col = CAT_COL[cat];
   const base = S.symbol === 'hex' ? '<polygon points="0,-10.2 8.8,-5.1 8.8,5.1 0,10.2 -8.8,5.1 -8.8,-5.1" fill="#050C14" stroke="' + col + '" stroke-width="1.3"/>' : '<circle r="9.5" fill="#050C14" stroke="' + col + '" stroke-width="1.3"/>';
-  return `<svg width="${size}" height="${size}" viewBox="-11 -11 22 22" aria-hidden="true" style="flex:none">${base}<g fill="none" stroke="${col}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" transform="scale(.85)">${GLYPH_SVG[cat]}</g></svg>`;
+  return `<svg width="${size}" height="${size}" viewBox="-11 -11 22 22" aria-hidden="true" style="flex:none">${base}<g fill="none" stroke="${col}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" transform="scale(.85)"><path d="${(GLYPHS[cat][idx || 0] || GLYPHS[cat][0])[1]}"/></g></svg>`;
 }
 const TOOL_SVG = {
   select: '<path d="M5 3l14 8-6 2-2 6z"/>',
@@ -206,11 +196,12 @@ const UI = (() => {
   }
   function lmBlock(o) {
     const tiles = lmTiles(o); const subs = S.lists.subtypes[o.cat] || [];
-    let h = `<div class="sec">Selected · ${esc(CAT_LABEL[o.cat])}</div><div class="ttl">${badgeSVG(o.cat, 34)}${esc(o.name)}</div>
+    let h = `<div class="sec">Selected · ${esc(CAT_LABEL[o.cat])}</div><div class="ttl">${badgeSVG(o.cat, 34, iconIdx(o))}${esc(o.name)}</div>
       ${!o.t ? `<div class="warn" style="display:flex;flex-direction:column;gap:8px"><span>${V.pick ? 'Click a tile on the map to place it. <kbd>Esc</kbd> cancels.' : 'Not on the map yet. It’s saved in the list and exports with no X,Y.'}</span>${V.pick ? '' : `<button class="btn pri" ${A('place', () => T.placeLandmark(o))}>PLACE ON MAP</button>`}</div>` : ''}
       <label class="fld">Name<input value="${esc(o.name)}" ${B('ln', v => { o.name = v.trim() || o.name; })}></label>
       <div class="row"><label class="fld">Category<select ${B('lc', v => { o.cat = v; o.sub = (S.lists.subtypes[v] || [])[0] || ''; })}>${CATS.map(c => `<option value="${c}"${c === o.cat ? ' selected' : ''}>${esc(CAT_LABEL[c])}</option>`).join('')}</select></label>
       <label class="fld">Subtype<select ${B('ls', v => { o.sub = v; })}>${(subs.includes(o.sub) || !o.sub ? subs : [o.sub, ...subs]).map(x => `<option${x === o.sub ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label></div>
+      <div class="help" style="display:flex;align-items:center;gap:8px">${badgeSVG(o.cat, 24, iconIdx(o))}<span style="flex:1">Symbol: ${esc(GLYPHS[o.cat][iconIdx(o)][0])}${o.sub ? ' (set by the “' + esc(o.sub) + '” subtype)' : ''}</span><button class="mini" ${A('chgIcon', () => { listsDialog.cat = o.cat; listsDialog('subtypes'); })}>CHANGE</button></div>
       ${kvs([['ID', o.id], [o.cat === 'animal' ? 'Den tile (X,Y)' : 'Icon tile (X,Y)', o.t ? gxs(o.t) : 'Not placed'], ['Biome', D.biomeNames(o.t)], ['Tiles covered', tiles.length]])}
       <div class="sec">Placement</div>${segm('lp', [['point', 'POINT'], ['radius', 'RADIUS'], ['area', 'AREA']], o.place, v => {
         if (v === 'area' && !o.pts && o.t) { V.target = { id: o.id }; T.setTool('lmarea'); return; }
@@ -268,7 +259,7 @@ const UI = (() => {
       <div class="row" style="align-items:flex-end"><label class="fld">New landmark<select id="lnc">${CATS.map(c => `<option value="${c}"${c === (ls.cat === 'all' ? ls.newCat : ls.cat) ? ' selected' : ''}>${esc(CAT_LABEL[c])}</option>`).join('')}</select></label><button class="btn pri" id="lnew">+ ADD TO LIST</button></div>
       <div class="row">${subs.length ? `<label class="fld">Subtype<select id="lsub"><option value="">All</option>${subs.map(s => `<option${s === ls.sub ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></label>` : ''}<label class="fld">Biome<select id="lbio"><option value="">All</option>${S.biomes.map(b => `<option value="${b.id}"${b.id === ls.bio ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}<option value="?"${ls.bio === '?' ? ' selected' : ''}>Unknown</option></select></label><label class="fld">Status<select id="lst"><option value="">All</option><option value="on"${ls.st === 'on' ? ' selected' : ''}>On map</option><option value="off"${ls.st === 'off' ? ' selected' : ''}>Not placed</option>${V.cond ? `<option value="active"${ls.st === 'active' ? ' selected' : ''}>Active in preview</option>` : ''}</select></label></div>
       <div class="help" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><span style="display:flex;gap:6px;align-items:center">${statusDot({ t: 1 })}On the map</span><span style="display:flex;gap:6px;align-items:center">${statusDot({})}Not placed yet (${S.landmarks.filter(o => !o.t).length})</span></div></div>
-      <div class="body">${rows.length ? `<table><thead><tr><th></th><th>Name</th><th>Subtype</th><th>Biome</th><th style="text-align:right">X,Y</th></tr></thead><tbody>${rows.map(o => `<tr class="it${(V.sel && V.sel.id === o.id) || ls.hi === o.id ? ' on' : ''}" data-id="${o.id}" tabindex="0"><td><div style="display:flex;gap:6px;align-items:center">${statusDot(o)}${badgeSVG(o.cat, 22)}</div></td><td>${esc(o.name)}<div class="mono" style="color:var(--mu);font-size:11px">${o.id}</div></td><td>${esc(o.sub)}</td><td>${esc(D.biomeNames(o.t))}</td><td class="n">${o.t ? gxs(o.t) : '<span style="color:#F2C14E">not placed</span>'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No landmarks match. Clear the search or pick another tab.</div>'}</div>`;
+      <div class="body">${rows.length ? `<table><thead><tr><th></th><th>Name</th><th>Subtype</th><th>Biome</th><th style="text-align:right">X,Y</th></tr></thead><tbody>${rows.map(o => `<tr class="it${(V.sel && V.sel.id === o.id) || ls.hi === o.id ? ' on' : ''}" data-id="${o.id}" tabindex="0"><td><div style="display:flex;gap:6px;align-items:center">${statusDot(o)}${badgeSVG(o.cat, 22, iconIdx(o))}</div></td><td>${esc(o.name)}<div class="mono" style="color:var(--mu);font-size:11px">${o.id}</div></td><td>${esc(o.sub)}</td><td>${esc(D.biomeNames(o.t))}</td><td class="n">${o.t ? gxs(o.t) : '<span style="color:#F2C14E">not placed</span>'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No landmarks match. Clear the search or pick another tab.</div>'}</div>`;
     $('lclose').onclick = closeList;
     el.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { ls.cat = b.dataset.cat; ls.sub = ''; renderList(); });
     const lq = $('lq'); lq.oninput = () => { ls.q = lq.value; renderList(); };
@@ -305,8 +296,8 @@ const UI = (() => {
     let unk = 0, inside = 0; for (let i = 0; i < D.inB.length; i++) if (D.inB[i]) { inside++; if (!D.bio[i] && !D.wat[i]) unk++; }
     if (unk) basics.push({ label: `${unk.toLocaleString()} tiles ${S.boundary ? 'inside the boundary' : 'on the map'} have no biome (${Math.round(unk / inside * 100)}%)`, act: 'SHOW', go: () => { closeModal(); LAY.unknown = true; LAY.biomes = true; layers(); T.fit(); } });
     add('basics', 'Map basics', 'Boundary and unknown (gray “?”) tiles.', basics);
-    add('unplaced', 'Landmarks not placed yet', 'They are in the list but not on the map.', S.landmarks.filter(o => !o.t).map(o => ({ cat: o.cat, label: o.name, act: 'OPEN', go: lmGo(o) })));
-    if (S.boundary) add('outside', 'Landmarks outside the boundary', 'Their icon tile is outside the playable area.', S.landmarks.filter(o => o.t && D.inGrid(o.t.c, o.t.r) && !D.inB[D.idx(o.t.c, o.t.r)]).map(o => ({ cat: o.cat, label: o.name + ' · ' + gxs(o.t), act: 'GO TO', go: lmGo(o) })));
+    add('unplaced', 'Landmarks not placed yet', 'They are in the list but not on the map.', S.landmarks.filter(o => !o.t).map(o => ({ cat: o.cat, idx: iconIdx(o), label: o.name, act: 'OPEN', go: lmGo(o) })));
+    if (S.boundary) add('outside', 'Landmarks outside the boundary', 'Their icon tile is outside the playable area.', S.landmarks.filter(o => o.t && D.inGrid(o.t.c, o.t.r) && !D.inB[D.idx(o.t.c, o.t.r)]).map(o => ({ cat: o.cat, idx: iconIdx(o), label: o.name + ' · ' + gxs(o.t), act: 'GO TO', go: lmGo(o) })));
     const missing = [];
     for (const o of S.landmarks) {
       const m = [];
@@ -317,7 +308,7 @@ const UI = (() => {
       if (o.cat === 'crop' && !((o.crop || {}).plant || []).length && !((o.crop || {}).harvest || []).length) m.push('planting / harvest seasons');
       if (o.cat === 'animal') { if (!SEASONS.some(s => o.seasons[s].beh)) m.push('seasonal behaviour'); if (!SEASONS.some(s => o.seasons[s].pts)) m.push('roaming ranges'); }
       if ((o.cat === 'civ' || o.cat === 'arch') && !o.era) m.push('era');
-      if (m.length) missing.push({ cat: o.cat, label: o.name + ' · missing ' + m.join(', '), act: 'FILL IN', go: lmGo(o) });
+      if (m.length) missing.push({ cat: o.cat, idx: iconIdx(o), label: o.name + ' · missing ' + m.join(', '), act: 'FILL IN', go: lmGo(o) });
     }
     add('details', 'Landmarks missing details', 'Empty fields that the exports would leave blank.', missing);
     add('biomes', 'Biomes with placeholder names', '', S.biomes.filter(b => /^Biome \d+$/.test(b.name)).map(b => ({ sw: b.color, label: b.name, act: 'RENAME', go: shapeGo('biome', b, b.pts) })));
@@ -331,7 +322,7 @@ const UI = (() => {
   function healthCount() { try { return healthGroups().reduce((n, g) => n + g.items.length, 0); } catch (e) { return 0; } }
   function healthDialog() {
     const gs = healthGroups(); const n = gs.reduce((a, g) => a + g.items.length, 0);
-    const body = n ? `<div class="help" style="font-size:14px">${n} loose end${n === 1 ? '' : 's'}. Click any item to jump to it.</div>` + gs.map(g => `<details class="hc"${g.items.length <= 8 ? ' open' : ''}><summary>${esc(g.title.toUpperCase())}<span class="badge">${g.items.length}</span></summary>${g.help ? `<div class="help" style="padding-bottom:6px">${esc(g.help)}</div>` : ''}${g.items.map((it, i) => `<button class="hc-item" data-g="${g.key}" data-i="${i}">${it.cat ? badgeSVG(it.cat, 20) : it.sw ? `<span class="sw" style="background:${esc(it.sw)}"></span>` : ''}<span>${esc(it.label)}</span><span class="go">${esc(it.act)} →</span></button>`).join('')}</details>`).join('')
+    const body = n ? `<div class="help" style="font-size:14px">${n} loose end${n === 1 ? '' : 's'}. Click any item to jump to it.</div>` + gs.map(g => `<details class="hc"${g.items.length <= 8 ? ' open' : ''}><summary>${esc(g.title.toUpperCase())}<span class="badge">${g.items.length}</span></summary>${g.help ? `<div class="help" style="padding-bottom:6px">${esc(g.help)}</div>` : ''}${g.items.map((it, i) => `<button class="hc-item" data-g="${g.key}" data-i="${i}">${it.cat ? badgeSVG(it.cat, 20, it.idx) : it.sw ? `<span class="sw" style="background:${esc(it.sw)}"></span>` : ''}<span>${esc(it.label)}</span><span class="go">${esc(it.act)} →</span></button>`).join('')}</details>`).join('')
       : '<div class="help" style="font-size:15px">Nothing to fix. Every tile has a biome, every landmark is placed and filled in, and there are no open tasks.</div>';
     openModal('MAP HEALTH CHECK', body, `<button class="btn pri" id="hcDone">DONE</button>`);
     $('hcDone').onclick = closeModal;
@@ -515,22 +506,32 @@ const UI = (() => {
 
   /* ---------- lists & depth steps dialog ---------- */
   function listsDialog(tab) {
-    const tabs = [['times', 'Times of day'], ['weather', 'Weather'], ['eras', 'Eras'], ['subtypes', 'Subtypes'], ['steps', 'Depth steps']];
+    const tabs = [['cats', 'Landmark types'], ['subtypes', 'Subtypes & icons'], ['times', 'Times of day'], ['weather', 'Weather'], ['eras', 'Eras'], ['steps', 'Depth steps']];
     let cat = listsDialog.cat || 'animal';
     const render = () => {
       let body = `<div class="tabs2">${tabs.map(([k, l]) => `<button class="chip" data-tab="${k}" aria-pressed="${k === tab}">${esc(l.toUpperCase())}</button>`).join('')}</div>`;
-      if (tab === 'steps') {
+      if (tab === 'cats') {
+        body += `<div class="help">Rename any landmark type. The name is used everywhere: the tool, the list, the panel and the exports. Leave a box empty to go back to the built-in name. Exports still include the built-in type key (such as <span class="mono">animal</span>) so Godot code keeps working.</div><div class="ledit cats" id="led"><div class="mono" style="color:var(--mu);font-size:11px"><span></span><span>NAME</span><span>PLURAL (TABS, LISTS)</span><span></span></div>${CATS.map(c => `<div>${badgeSVG(c, 28, 0)}<input type="text" data-one="${c}" value="${esc(((S.catNames || {})[c] || {}).one || '')}" placeholder="${esc(DEF_LABEL[c])}" aria-label="${esc(DEF_LABEL[c])} name"><input type="text" data-many="${c}" value="${esc(((S.catNames || {})[c] || {}).many || '')}" placeholder="${esc(DEF_PLURAL[c])}" aria-label="${esc(DEF_LABEL[c])} plural"><button class="x" data-reset="${c}" title="Use the built-in name">RESET</button></div>`).join('')}</div>`;
+      } else if (tab === 'steps') {
         body += `<div class="help">Water is shaded in steps. Say what each step means in the game.</div><div class="ledit steps2" id="led">${S.depthSteps.map((s, i) => `<div><span class="mono" style="align-self:center;text-align:center">${i + 1}</span><input type="text" value="${esc(s.label)}" data-i="${i}" aria-label="Step ${i + 1} meaning"><input type="color" value="${esc(s.color)}" data-c="${i}" aria-label="Step ${i + 1} colour"><button class="x" data-del="${i}" aria-label="Remove step">×</button></div>`).join('')}</div><button class="btn dash" id="ladd">+ ADD STEP</button>`;
       } else {
         let arr = tab === 'subtypes' ? S.lists.subtypes[cat] : S.lists[tab];
         if (tab === 'subtypes') body += `<div class="chips">${CATS.map(c => `<button class="chip" data-sc="${c}" aria-pressed="${c === cat}">${esc(CAT_LABEL[c].toUpperCase())}</button>`).join('')}</div>`;
-        body += `<div class="help">${tab === 'eras' ? 'Oldest first. Ancient civilization and archaeology sites pick their era from this list.' : 'Renaming an item also renames it on every landmark that uses it.'}</div><div class="ledit" id="led">${arr.map((v, i) => `<div><input type="text" value="${esc(v)}" data-i="${i}" aria-label="Item ${i + 1}"><button class="x" data-up="${i}" aria-label="Move up">↑</button><button class="x" data-dn="${i}" aria-label="Move down">↓</button><button class="x" data-del="${i}" aria-label="Remove">×</button></div>`).join('')}</div><button class="btn dash" id="ladd">+ ADD</button>`;
+        const subs = tab === 'subtypes', icm = subs ? (S.lists.subIcons[cat] = S.lists.subIcons[cat] || {}) : null;
+        body += `<div class="help">${tab === 'eras' ? 'Oldest first. Ancient civilization and archaeology sites pick their era from this list.' : subs ? 'Pick one of the 5 symbols for each subtype. Landmarks with that subtype use it on the map and in the list. Renaming a subtype also renames it on every landmark that uses it.' : 'Renaming an item also renames it on every landmark that uses it.'}</div><div class="ledit${subs ? ' subs' : ''}" id="led">${arr.map((v, i) => `<div><input type="text" value="${esc(v)}" data-i="${i}" aria-label="Item ${i + 1}">${subs ? `<div class="ipick" role="radiogroup" aria-label="Symbol for ${esc(v)}">${GLYPHS[cat].map((g, k) => `<button class="x" data-ic="${i}" data-k="${k}" role="radio" aria-checked="${(icm[v] || 0) === k}" aria-pressed="${(icm[v] || 0) === k}" title="${esc(g[0])}">${badgeSVG(cat, 26, k)}</button>`).join('')}</div>` : ''}<button class="x" data-up="${i}" aria-label="Move up">↑</button><button class="x" data-dn="${i}" aria-label="Move down">↓</button><button class="x" data-del="${i}" aria-label="Remove">×</button></div>`).join('')}</div><button class="btn dash" id="ladd">+ ADD</button>`;
       }
-      openModal('LISTS & DEPTH STEPS', body, `<button class="btn pri" id="lDone">DONE</button>`);
+      openModal('LISTS, TYPES & DEPTH STEPS', body, `<button class="btn pri" id="lDone">DONE</button>`);
       $('lDone').onclick = () => { closeModal(); refresh(); };
       document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
       document.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { cat = listsDialog.cat = b.dataset.sc; render(); });
       const led = $('led');
+      if (tab === 'cats') {
+        const setName = (c, key, v) => H.commit(() => { S.catNames = S.catNames || {}; const o = Object.assign({}, S.catNames[c]); o[key] = v.trim(); if (!o.one && !o.many) delete S.catNames[c]; else S.catNames[c] = o; });
+        led.querySelectorAll('[data-one]').forEach(inp => inp.onchange = () => setName(inp.dataset.one, 'one', inp.value));
+        led.querySelectorAll('[data-many]').forEach(inp => inp.onchange = () => setName(inp.dataset.many, 'many', inp.value));
+        led.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => { H.commit(() => { if (S.catNames) delete S.catNames[b.dataset.reset]; }); render(); });
+        return;
+      }
       if (tab === 'steps') {
         led.querySelectorAll('[data-i]').forEach(inp => inp.onchange = () => H.commit(() => { S.depthSteps[+inp.dataset.i].label = inp.value; }));
         led.querySelectorAll('[data-c]').forEach(inp => inp.onchange = () => H.commit(() => { S.depthSteps[+inp.dataset.c].color = inp.value; }));
@@ -545,10 +546,11 @@ const UI = (() => {
         if (tab === 'eras' && o.era === oldV) o.era = newV;
         if (tab === 'subtypes' && o.cat === cat && o.sub === oldV) o.sub = newV;
       });
-      led.querySelectorAll('[data-i]').forEach(inp => inp.onchange = () => { const i = +inp.dataset.i, v = inp.value.trim(); if (!v) return; H.commit(() => { const a = get(); rename(a[i], v); a[i] = v; }); });
+      led.querySelectorAll('[data-i]').forEach(inp => inp.onchange = () => { const i = +inp.dataset.i, v = inp.value.trim(); if (!v) return; H.commit(() => { const a = get(); rename(a[i], v); if (tab === 'subtypes') { const m = S.lists.subIcons[cat]; if (a[i] in m) { m[v] = m[a[i]]; delete m[a[i]]; } } a[i] = v; }); });
+      led.querySelectorAll('[data-ic]').forEach(b => b.onclick = () => { const i = +b.dataset.ic, k = +b.dataset.k; H.commit(() => { S.lists.subIcons[cat][get()[i]] = k; }); render(); });
       led.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const i = +b.dataset.up; if (!i) return; H.commit(() => { const a = get(); [a[i - 1], a[i]] = [a[i], a[i - 1]]; }); render(); });
       led.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { const i = +b.dataset.dn; const a = get(); if (i >= a.length - 1) return; H.commit(() => { [a[i + 1], a[i]] = [a[i], a[i + 1]]; }); render(); });
-      led.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { H.commit(() => get().splice(+b.dataset.del, 1)); render(); });
+      led.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { H.commit(() => { const gone = get().splice(+b.dataset.del, 1)[0]; if (tab === 'subtypes' && S.lists.subIcons[cat]) delete S.lists.subIcons[cat][gone]; }); render(); });
       $('ladd').onclick = () => { H.commit(() => { const a = get(); let n = 'New item', k = 2; while (a.includes(n)) n = 'New item ' + k++; a.push(n); }); render(); const ins = $('led').querySelectorAll('input'); if (ins.length) { ins[ins.length - 1].focus(); ins[ins.length - 1].select(); } };
     };
     render();
@@ -570,7 +572,7 @@ const UI = (() => {
     $('btnFile').onclick = e => menu('menuFile', e.currentTarget, [
       ['Save project file (Ctrl+S)', IO.saveProject], ['Open project file…', () => $('fileProject').click()], '-',
       ['Import changes from Excel…', () => $('fileXlsx').click()], '-',
-      ['Grid & origin…', gridDialog], ['Lists & depth steps…', () => listsDialog('times')], ['Notes & to-do', openNotes], ['Map health check…', healthDialog], '-',
+      ['Grid & origin…', gridDialog], ['Landmark types & icons…', () => listsDialog('cats')], ['Lists & depth steps…', () => listsDialog('times')], ['Notes & to-do', openNotes], ['Map health check…', healthDialog], '-',
       ['New blank map', () => confirmDlg('NEW BLANK MAP', 'This clears the current map. You can still undo it with Ctrl+Z, and the autosave will be replaced.', 'CLEAR MAP', () => { H.commit(() => { const keep = { lists: S.lists, depthSteps: S.depthSteps, symbol: S.symbol }; S = Object.assign(blankMap(), keep); }); V.sel = null; $('samplenote').style.display = 'none'; T.fit(); })],
       ['Load the sample map', () => confirmDlg('LOAD SAMPLE MAP', 'This replaces the current map with the sample. You can undo it with Ctrl+Z.', 'LOAD SAMPLE', () => { H.begin(); sampleMap(); H.end(); V.sel = null; T.fit(); })]
     ]);
